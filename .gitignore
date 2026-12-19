@@ -1,4 +1,5 @@
 sync_to_forever.ps1
+release/
 *.zip
 watermarked_img_*.webp
 .DS_Store

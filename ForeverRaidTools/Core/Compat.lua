@@ -365,6 +365,112 @@ function Compat.Print(msg)
     end
 end
 
+-- Announce channel definitions (shared by RaidCheck & RosterUI)
+Compat.ANNOUNCE_CHANNELS = {
+    { key = "AUTO",         labelZH = "自动 (团队/小队)", labelEN = "Auto (Raid/Party)" },
+    { key = "RAID",         labelZH = "团队频道",         labelEN = "Raid" },
+    { key = "RAID_WARNING", labelZH = "团队警报 (RW)",    labelEN = "Raid Warning" },
+    { key = "PARTY",        labelZH = "小队频道",         labelEN = "Party" },
+    { key = "GUILD",        labelZH = "公会频道",         labelEN = "Guild" },
+    { key = "OFFICER",      labelZH = "官员频道",         labelEN = "Officer" },
+    { key = "SAY",          labelZH = "说 (Say)",         labelEN = "Say" },
+    { key = "SELF",         labelZH = "仅自己可见",       labelEN = "Self Only" },
+}
+
+function Compat.GetChannelLabel(channelKey)
+    local isZH = (not FRT.Locale) or FRT.Locale:IsChinese()
+    for i = 1, #Compat.ANNOUNCE_CHANNELS do
+        local ch = Compat.ANNOUNCE_CHANNELS[i]
+        if ch.key == channelKey then
+            return isZH and ch.labelZH or ch.labelEN
+        end
+    end
+    return isZH and "自动 (团队/小队)" or "Auto (Raid/Party)"
+end
+
+-- Split long player name lists into <= maxBytes chat lines (safe for WoW's 255-byte limit)
+function Compat.ChunkNames(prefix, names, maxBytes)
+    maxBytes = maxBytes or 225
+    local lines = {}
+    if not names or #names == 0 then return lines end
+    local cur = prefix
+    for i = 1, #names do
+        local nm = tostring(names[i])
+        local sep = (cur == prefix) and "" or ", "
+        if #cur + #sep + #nm > maxBytes and cur ~= prefix then
+            lines[#lines + 1] = cur
+            cur = prefix .. nm
+        else
+            cur = cur .. sep .. nm
+        end
+    end
+    if cur ~= prefix then
+        lines[#lines + 1] = cur
+    end
+    return lines
+end
+
+local function RawSendChat(msg, chatType)
+    if _G.C_ChatInfo and type(_G.C_ChatInfo.SendChatMessage) == "function" then
+        local ok = pcall(_G.C_ChatInfo.SendChatMessage, msg, chatType)
+        return ok
+    elseif type(_G.SendChatMessage) == "function" then
+        local ok = pcall(_G.SendChatMessage, msg, chatType)
+        return ok
+    end
+    return false
+end
+
+function Compat.SendChatLines(channelKey, lines)
+    if type(lines) ~= "table" or #lines == 0 then return false end
+    local key = (type(channelKey) == "string" and channelKey:upper()) or "AUTO"
+    local resolved = nil
+
+    if key == "SELF" or key == "PRINT" then
+        resolved = nil
+    elseif key == "AUTO" then
+        if IsInRaid() then resolved = "RAID"
+        elseif IsInGroup() then resolved = "PARTY" end
+    elseif key == "RAID" then
+        if IsInRaid() then resolved = "RAID"
+        elseif IsInGroup() then resolved = "PARTY" end
+    elseif key == "RAID_WARNING" then
+        if IsInRaid() and Compat.IsLeaderOrAssist() then resolved = "RAID_WARNING"
+        elseif IsInRaid() then resolved = "RAID"
+        elseif IsInGroup() then resolved = "PARTY" end
+    elseif key == "PARTY" then
+        if IsInGroup() then resolved = "PARTY" end
+    elseif key == "GUILD" then
+        if IsInGuild() then resolved = "GUILD" end
+    elseif key == "OFFICER" then
+        if IsInGuild() then resolved = "OFFICER" end
+    elseif key == "SAY" then
+        if not Compat.IsChatRestricted() and not Compat.InCombat() then
+            resolved = "SAY"
+        end
+    end
+
+    if not resolved then
+        for i = 1, #lines do
+            Compat.Print(lines[i])
+        end
+        return true
+    end
+
+    for i = 1, #lines do
+        local line = lines[i]
+        local delay = (i - 1) * 0.15
+        if delay == 0 then
+            RawSendChat(line, resolved)
+        else
+            C_Timer.After(delay, function()
+                RawSendChat(line, resolved)
+            end)
+        end
+    end
+    return true
+end
+
 -- Copy text to chat / popup helper
 function Compat.TimeNow()
     return (_G.GetTime and _G.GetTime()) or 0

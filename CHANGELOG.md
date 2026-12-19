@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.1 (2026-12-19)
+
+### Improved
+- **Raid Check Announce (`Modules/RaidCheck.lua`)**: Added multi-select checkbox dropdown to choose exactly which buffs/consumables to announce (`Flask/Elixir`, `Food`, `Fort`, `MotW`, `Int`, `Spirit`, `Kings`, `Might/Wis`) with one-click **`All`** and **`Flask+Food`** presets.
+- **Target Channel Picker (`Core/Compat.lua`, `RaidCheck.lua`, `RosterUI.lua`)**: Added shared 8-channel selector (`Auto`, `Raid`, `Raid Warning`, `Party`, `Guild`, `Officer`, `Say`, `Self Only`) for both Raid Check and Roster Gap Announce.
+- **Mana-Only Buff Filtering**: `Intellect` and `Spirit` are now only checked on mana-using classes (Warriors and Rogues show `-` and are never falsely reported as missing).
+- **Safe Multi-Line Chunking**: Long player name lists automatically split into <= 225-byte lines paced `0.15s` apart to avoid WoW's 255-byte chat limit.
+
 ## v0.2.0 (2026-12-19)
 
 ### Added

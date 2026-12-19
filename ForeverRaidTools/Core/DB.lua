@@ -73,7 +73,17 @@ local GLOBAL_DEFAULTS = {
     raidCheck = {
         autoScanOnReadyCheck = true,
         onlyShowMissing = false,
-        announceChannel = "AUTO", -- AUTO | RAID | PARTY | PRINT
+        announceChannel = "AUTO", -- AUTO | RAID | RAID_WARNING | PARTY | GUILD | OFFICER | SAY | SELF
+        announceItems = {
+            flask = true,
+            food = true,
+            fort = true,
+            mark = true,
+            ai = true,
+            spirit = false,
+            kings = true,
+            might_wis = true,
+        },
     },
     marksBar = {
         enabled = true,

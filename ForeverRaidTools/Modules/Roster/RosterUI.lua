@@ -574,16 +574,20 @@ function RosterUI:BuildCurrentTab(parent)
         end
     end)
 
-    local announceBtn = W.CreateButton(toolbar, FRT.L.ROSTER_BTN_ANNOUNCE, 76, 24, function()
-        local txt = ForeverBuffs.BuildGapAnnouncement(self.auditReport, self.activeTpl and self.activeTpl.name)
-        if IsInRaid() then
-            SendChatMessage(txt, "RAID")
-        elseif IsInGroup() then
-            SendChatMessage(txt, "PARTY")
-        else
-            Compat.Print(txt)
+    local announceBtn = W.CreateDropdown(toolbar, 94, 24, function()
+        local out = { { text = P("- 选择通报频道 -", "- Announce To -"), isHeader = true } }
+        for i = 1, #Compat.ANNOUNCE_CHANNELS do
+            local ch = Compat.ANNOUNCE_CHANNELS[i]
+            out[#out + 1] = {
+                text = P(ch.labelZH, ch.labelEN),
+                value = ch.key,
+            }
         end
-    end, "default")
+        return out
+    end, function(chKey)
+        local txt = ForeverBuffs.BuildGapAnnouncement(self.auditReport, self.activeTpl and self.activeTpl.name)
+        Compat.SendChatLines(chKey, { txt })
+    end, FRT.L.ROSTER_BTN_ANNOUNCE)
     announceBtn:SetPoint("TOPRIGHT", -12, -40)
 
     -- Main Split: Left Group Grid Scroll + Right Pool/Buff Audit Panel
