@@ -154,7 +154,10 @@ function MinimapButton:ShowMenu(anchor)
             if FRT.MainFrame then FRT.MainFrame:ShowPage("roster", "current") end
         end },
         { text = FRT.L.PAGE_CHECK, onClick = function()
-            if FRT.MainFrame then FRT.MainFrame:ShowPage("check") end
+            if FRT.MainFrame then FRT.MainFrame:ShowPage("check", "status") end
+        end },
+        { text = FRT.L.RC_TAB_ASSIGN, onClick = function()
+            if FRT.MainFrame then FRT.MainFrame:ShowPage("check", "assign") end
         end },
         { text = FRT.L.PAGE_NOTE, onClick = function()
             if FRT.MainFrame then FRT.MainFrame:ShowPage("note") end

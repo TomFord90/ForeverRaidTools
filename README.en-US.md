@@ -6,13 +6,13 @@
 
 **Spec-aware raid roster templates, auto-sorting, and raid utility suite built for World of Warcraft: Forever.**
 
-[![Version](https://img.shields.io/badge/version-0.2.1-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.2-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-installation)
-[![Checks](https://img.shields.io/badge/offline%20checks-26%2F26%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
+[![Checks](https://img.shields.io/badge/offline%20checks-27%2F27%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**Version 0.2.1** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
+**Version 0.2.2** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
 
 ---
 
@@ -27,7 +27,7 @@
 - **Live async target diagnostic** — Inspect yourself or any nearby player (even outside your party/raid), showing tree points and localized talent names.
 - **22 built-in WoW Forever templates** — Ready-to-use comps for **The Barrow Deeps (10m)**, **Hyjal Summit (20m, all 13 bosses)**, and **Onyxia's Lair (40m)** with raid filters & boss search.
 - **Offline Mock Raid testing** — Test scanning, matching, and sorting with 10 / 20 / 40 scrambled mock members (`/frt mock 20`).
-- **Raid Check** — Tracks Flasks/Elixirs, Food, and full-name raid buffs (`Fort`, `MotW`, `Int`, `Spirit`, `Kings`, `Might/Wis`).
+- **Raid Check, Buff Assignments & RL/A Popup** — Tracks Flasks/Elixirs, Food, and full-name raid buffs (`Fort`, `MotW`, `Int`, `Spirit`, `Kings`, `Might/Wis`) with selectable announce items & 8-channel picker; auto-opens a live confirmation popup for Raid Leader / Assistants on Ready Check; includes a **Buff & Totem Duty Assignments** sub-tab (7 classes, 23 slots) with spec-priority auto-assignment and one-click send to Tactical Note.
 - **Tactical Note HUD** — Synced raid note + personal note with raid icons, `{spell:ID}`, `{time:MM:SS}` live countdown highlights, and presets.
 - **Marks Bar** — Taint-free `SecureActionButtonTemplate` bar for target marks (1-8), world markers (1-8 + clear), Ready Check, and Pull Countdown.
 - **Invite & Guild Rank Tools** — Whisper auto-invite, template-gap guild invites, and **real guild rank multi-select checkboxes** for batch inviting and auto-promoting Assistants (`A`).
@@ -54,6 +54,8 @@
 | `/frt roster` | Open Roster Setup |
 | `/frt note` | Open Tactical Note |
 | `/frt rc` | Open Raid Check and scan |
+| `/frt buffs` | Open Buff & Totem duty assignments |
+| `/frt rcpopup` | Open/preview Ready Check audit popup |
 | `/frt marks` | Open Marks Bar settings |
 | `/frt pull [sec]` | Start pull countdown |
 | `/frt invite` | Open Invite Tools |

@@ -410,6 +410,14 @@ function Compat.ChunkNames(prefix, names, maxBytes)
     return lines
 end
 
+local function SanitizeChatLine(msg)
+    local s = tostring(msg or "")
+    s = s:gsub("[\r\n]+", " ")
+    s = s:gsub("|", "/")
+    s = s:match("^%s*(.-)%s*$") or ""
+    return s
+end
+
 local function RawSendChat(msg, chatType)
     if _G.C_ChatInfo and type(_G.C_ChatInfo.SendChatMessage) == "function" then
         local ok = pcall(_G.C_ChatInfo.SendChatMessage, msg, chatType)
@@ -452,20 +460,20 @@ function Compat.SendChatLines(channelKey, lines)
 
     if not resolved then
         for i = 1, #lines do
-            Compat.Print(lines[i])
+            local cleanLine = SanitizeChatLine(lines[i])
+            if cleanLine ~= "" then
+                Compat.Print(cleanLine)
+            end
         end
         return true
     end
 
     for i = 1, #lines do
-        local line = lines[i]
-        local delay = (i - 1) * 0.15
-        if delay == 0 then
-            RawSendChat(line, resolved)
-        else
-            C_Timer.After(delay, function()
-                RawSendChat(line, resolved)
-            end)
+        local cleanLine = SanitizeChatLine(lines[i])
+        if cleanLine ~= "" then
+            if not RawSendChat(cleanLine, resolved) then
+                Compat.Print(cleanLine)
+            end
         end
     end
     return true

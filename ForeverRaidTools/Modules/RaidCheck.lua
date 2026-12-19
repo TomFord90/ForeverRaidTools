@@ -68,6 +68,14 @@ local FOOD_IDS = {
 
 RaidCheck.results = {}
 RaidCheck.rows = {}
+RaidCheck.rcState = {
+    active = false,
+    preview = false,
+    endTime = 0,
+    status = {},
+}
+RaidCheck.popupRows = {}
+RaidCheck._popupRefreshPending = false
 
 local function ScanUnitBuffs(unit)
     local found = { flask = false, food = false, buffs = {} }
@@ -105,15 +113,111 @@ function RaidCheck:Init()
         title = FRT.L.PAGE_CHECK,
         section = "core",
         build = function(parent) self:BuildUI(parent) end,
-        onShow = function() self:RunCheck(false) end,
+        onShow = function(subTab)
+            local target = (subTab == "assign") and "assign" or "status"
+            if subTab and self.SelectSubTab then
+                self:SelectSubTab(target)
+            elseif self.activeSubTab == "assign" then
+                if FRT.BuffAssign and FRT.BuffAssign.Refresh then
+                    FRT.BuffAssign:Refresh()
+                end
+            else
+                self:RunCheck(false)
+            end
+        end,
     })
 
-    FRT:RegisterEvent("READY_CHECK", function()
-        local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck
-        if cfg and cfg.autoScanOnReadyCheck ~= false and not Compat.InCombat() then
+    FRT:RegisterEvent("READY_CHECK", function(_, initiatorName, timeLeft)
+        local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
+        self.rcState.active = true
+        self.rcState.preview = false
+        self.rcState.endTime = Compat.TimeNow() + (tonumber(timeLeft) or 35)
+        self:CollectReadyStatuses(initiatorName)
+
+        if cfg.popupOnReadyCheck ~= false and Compat.IsLeaderOrAssist() and not Compat.InCombat() then
+            self:ShowReadyCheckPopup(false)
+        elseif cfg.autoScanOnReadyCheck ~= false and not Compat.InCombat() then
             if FRT.MainFrame and FRT.MainFrame.frame and FRT.MainFrame.frame:IsShown() and FRT.MainFrame.activeKey == "check" then
                 self:RunCheck(false)
             end
+        end
+    end)
+
+    FRT:RegisterEvent("READY_CHECK_CONFIRM", function(_, unitTarget, isReady)
+        if not unitTarget then return end
+        local rawName = Compat.SafeValue(UnitName(unitTarget))
+        local norm = rawName and Compat.NormalizeName(rawName)
+        if norm then
+            self.rcState.status[norm] = isReady and "ready" or "notready"
+        end
+        if self.rcPopup and self.rcPopup:IsShown() then
+            self:RefreshReadyCheckPopup()
+        end
+    end)
+
+    FRT:RegisterEvent("READY_CHECK_FINISHED", function()
+        self.rcState.active = false
+        if self.rcPopup and self.rcPopup:IsShown() then
+            self:RefreshReadyCheckPopup()
+        end
+    end)
+
+    FRT:RegisterEvent("UNIT_AURA", function(_, unit)
+        if not (self.rcPopup and self.rcPopup:IsShown()) then return end
+        if unit and (unit == "player" or unit:match("^raid%d+$") or unit:match("^party%d+$")) then
+            self:SchedulePopupRefresh()
+        end
+    end)
+
+    FRT:RegisterEvent("PLAYER_REGEN_DISABLED", function()
+        if self.rcPopup and self.rcPopup:IsShown() then
+            self.rcPopup:Hide()
+        end
+    end)
+end
+
+function RaidCheck:CollectReadyStatuses(initiatorName)
+    wipe(self.rcState.status)
+    local initNorm = initiatorName and Compat.NormalizeName(initiatorName) or nil
+    if initNorm then
+        self.rcState.status[initNorm] = "ready"
+    end
+
+    local members = FRT.TalentScanner and FRT.TalentScanner:GetRaidMembers() or {}
+    for i = 1, #members do
+        local m = members[i]
+        local norm = Compat.NormalizeName(m.name) or m.name
+        if not m.isMock and m.unit and UnitExists(m.unit) and type(_G.GetReadyCheckStatus) == "function" then
+            local ok, st = pcall(_G.GetReadyCheckStatus, m.unit)
+            if ok and (st == "ready" or st == "notready" or st == "waiting") then
+                self.rcState.status[norm] = st
+            end
+        end
+        if not self.rcState.status[norm] then
+            if m.isMock then
+                if i % 7 == 0 then
+                    self.rcState.status[norm] = "notready"
+                elseif i % 5 == 0 then
+                    self.rcState.status[norm] = "waiting"
+                else
+                    self.rcState.status[norm] = "ready"
+                end
+            elseif norm == initNorm then
+                self.rcState.status[norm] = "ready"
+            else
+                self.rcState.status[norm] = "waiting"
+            end
+        end
+    end
+end
+
+function RaidCheck:SchedulePopupRefresh()
+    if self._popupRefreshPending then return end
+    self._popupRefreshPending = true
+    C_Timer.After(0.4, function()
+        self._popupRefreshPending = false
+        if self.rcPopup and self.rcPopup:IsShown() and not Compat.InCombat() then
+            self:RunCheck(false)
         end
     end)
 end
@@ -193,6 +297,9 @@ function RaidCheck:RunCheck(announce)
     end
 
     if self.RenderRows then self:RenderRows() end
+    if self.rcPopup and self.rcPopup:IsShown() and self.RefreshReadyCheckPopup then
+        self:RefreshReadyCheckPopup()
+    end
 
     if announce then
         self:AnnounceResults()
@@ -251,9 +358,48 @@ function RaidCheck:BuildUI(parent)
     cfg.announceItems = cfg.announceItems or { flask = true, food = true }
     cfg.announceChannel = cfg.announceChannel or "AUTO"
 
-    local bar = W.CreateCard(parent, nil, 78, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
-    bar:SetPoint("TOPLEFT", 16, -12)
-    bar:SetPoint("TOPRIGHT", -16, -12)
+    local pStatus = CreateFrame("Frame", nil, parent)
+    pStatus:SetPoint("TOPLEFT", 0, -40)
+    pStatus:SetPoint("BOTTOMRIGHT", 0, 0)
+
+    local pAssign = CreateFrame("Frame", nil, parent)
+    pAssign:SetPoint("TOPLEFT", 0, -40)
+    pAssign:SetPoint("BOTTOMRIGHT", 0, 0)
+    pAssign:Hide()
+
+    local subBar
+    local function SwitchSubTab(key)
+        local target = (key == "assign") and "assign" or "status"
+        self.activeSubTab = target
+        pStatus:SetShown(target == "status")
+        pAssign:SetShown(target == "assign")
+        if subBar then subBar:SetActive(target) end
+        if target == "assign" then
+            if FRT.BuffAssign and FRT.BuffAssign.Refresh then
+                FRT.BuffAssign:Refresh()
+            end
+        else
+            self:RunCheck(false)
+        end
+    end
+    self.SelectSubTab = SwitchSubTab
+
+    subBar = W.CreateSubTabs(parent, {
+        { key = "status", label = FRT.L.RC_TAB_STATUS },
+        { key = "assign", label = FRT.L.RC_TAB_ASSIGN },
+    }, SwitchSubTab)
+    subBar:SetPoint("TOPLEFT", 16, -4)
+    subBar:SetPoint("TOPRIGHT", -16, -4)
+    subBar:SetActive("status")
+    self.activeSubTab = "status"
+
+    if FRT.BuffAssign and FRT.BuffAssign.BuildUI then
+        FRT.BuffAssign:BuildUI(pAssign)
+    end
+
+    local bar = W.CreateCard(pStatus, nil, 78, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
+    bar:SetPoint("TOPLEFT", 16, -8)
+    bar:SetPoint("TOPRIGHT", -16, -8)
 
     -- Row 1: Actions
     local scanBtn = W.CreateButton(bar, FRT.L.RC_BTN_SCAN, 86, 26, function()
@@ -275,6 +421,11 @@ function RaidCheck:BuildUI(parent)
     end, "accent")
     annBtn:SetPoint("LEFT", rcBtn, "RIGHT", 8, 0)
 
+    local previewPopupBtn = W.CreateButton(bar, FRT.L.RC_POPUP_PREVIEW, 76, 26, function()
+        self:ShowReadyCheckPopup(true)
+    end, "default")
+    previewPopupBtn:SetPoint("LEFT", annBtn, "RIGHT", 8, 0)
+
     local onlyMissLbl = W.CreateLabel(bar, FRT.L.RC_ONLY_MISSING, 11, Theme.COLORS.TEXT_DIM)
     onlyMissLbl:SetPoint("TOPRIGHT", -56, -16)
 
@@ -283,6 +434,14 @@ function RaidCheck:BuildUI(parent)
         if self.RenderRows then self:RenderRows() end
     end)
     onlyMissToggle:SetPoint("TOPRIGHT", -10, -12)
+
+    local popupOnRCToggle = W.CreateToggle(bar, cfg.popupOnReadyCheck ~= false, function(v)
+        cfg.popupOnReadyCheck = v
+    end)
+    popupOnRCToggle:SetPoint("RIGHT", onlyMissLbl, "LEFT", -12, 0)
+
+    local popupOnRCLbl = W.CreateLabel(bar, FRT.L.RC_POPUP_TOGGLE, 11, Theme.COLORS.TEXT_DIM)
+    popupOnRCLbl:SetPoint("RIGHT", popupOnRCToggle, "LEFT", -6, 0)
 
     local function RefreshMissingFlags()
         for i = 1, #self.results do
@@ -332,9 +491,12 @@ function RaidCheck:BuildUI(parent)
         return out
     end, function(val, item)
         cfg.announceChannel = val
-        chDrop:SetText(item.text or Compat.GetChannelLabel(val))
+        local txt = item.text or Compat.GetChannelLabel(val)
+        chDrop:SetText(txt)
+        if self.popupChDrop then self.popupChDrop:SetText(txt) end
     end, Compat.GetChannelLabel(cfg.announceChannel))
     chDrop:SetPoint("LEFT", chLbl, "RIGHT", 6, 0)
+    self.mainChDrop = chDrop
 
     local presetConsBtn = W.CreateButton(bar, P("仅药剂食物", "Flask+Food"), 84, 24, function()
         for i = 1, #CHECK_ITEMS do
@@ -356,9 +518,9 @@ function RaidCheck:BuildUI(parent)
     presetAllBtn:SetPoint("RIGHT", presetConsBtn, "LEFT", -6, 0)
 
     -- Table header
-    local hdr = W.CreateCard(parent, nil, 26, { 0.055, 0.048, 0.042, 0.96 }, Theme.COLORS.BORDER)
-    hdr:SetPoint("TOPLEFT", 16, -98)
-    hdr:SetPoint("TOPRIGHT", -16, -98)
+    local hdr = W.CreateCard(pStatus, nil, 26, { 0.055, 0.048, 0.042, 0.96 }, Theme.COLORS.BORDER)
+    hdr:SetPoint("TOPLEFT", 16, -94)
+    hdr:SetPoint("TOPRIGHT", -16, -94)
 
     local hName = W.CreateLabel(hdr, FRT.L.RC_COL_MEMBER, 11, Theme.COLORS.TEXT_MUTED)
     hName:SetPoint("LEFT", 12, 0)
@@ -373,8 +535,8 @@ function RaidCheck:BuildUI(parent)
         lb:SetWidth(74)
     end
 
-    local listCard = W.CreateCard(parent, nil, nil, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
-    listCard:SetPoint("TOPLEFT", 16, -126)
+    local listCard = W.CreateCard(pStatus, nil, nil, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
+    listCard:SetPoint("TOPLEFT", 16, -122)
     listCard:SetPoint("BOTTOMRIGHT", -16, 14)
 
     local sf = W.CreateScrollFrame(listCard)
@@ -431,4 +593,348 @@ function RaidCheck:BuildUI(parent)
         sf.content:SetHeight(math.max(60, y + 8))
         sf:UpdateThumb()
     end
+end
+
+function RaidCheck:UpdatePopupBadge()
+    if not self.popupStatusLbl then return end
+    if self.rcState.preview then
+        self.popupStatusLbl:SetText("|cff9ca3af" .. FRT.L.RC_POPUP_PREVIEW_TAG .. "|r")
+    elseif self.rcState.active then
+        local rem = math.max(0, math.floor((self.rcState.endTime or 0) - Compat.TimeNow() + 0.5))
+        self.popupStatusLbl:SetText("|cff0cd29f" .. FRT.L.RC_POPUP_LIVE .. " (" .. rem .. "s)|r")
+    else
+        self.popupStatusLbl:SetText("|cffeab308" .. FRT.L.RC_POPUP_DONE .. "|r")
+    end
+end
+
+function RaidCheck:EnsureReadyCheckPopup()
+    if self.rcPopup then return self.rcPopup end
+    local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
+    cfg.announceChannel = cfg.announceChannel or "AUTO"
+    cfg.announceItems = cfg.announceItems or { flask = true, food = true }
+    if cfg.popupOnlyMissing == nil then cfg.popupOnlyMissing = true end
+
+    local pos = FRT.DB and FRT.DB.global and FRT.DB.global.rcPopup or {}
+    local f = CreateFrame("Frame", "FRT_ReadyCheckPopup", UIParent)
+    f:SetSize(540, 360)
+    f:SetPoint(pos.point or "CENTER", UIParent, pos.relPoint or "CENTER", pos.x or 0, pos.y or 120)
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(120)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:Hide()
+    Theme:SetBackdrop(f, Theme.COLORS.BG_MAIN, Theme.COLORS.BORDER_LIGHT, 1)
+
+    -- Header (36px)
+    local header = CreateFrame("Frame", nil, f)
+    header:SetHeight(36)
+    header:SetPoint("TOPLEFT", 0, 0)
+    header:SetPoint("TOPRIGHT", 0, 0)
+    Theme:SetBackdrop(header, { Theme:GetHeaderColor() }, Theme.COLORS.BORDER, 1)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function() f:StartMoving() end)
+    header:SetScript("OnDragStop", function()
+        f:StopMovingOrSizing()
+        local point, _, relPoint, x, y = f:GetPoint(1)
+        x = math.floor((x or 0) / 4 + 0.5) * 4
+        y = math.floor((y or 0) / 4 + 0.5) * 4
+        if FRT.DB and FRT.DB.global and FRT.DB.global.rcPopup then
+            FRT.DB.global.rcPopup.point = point or "CENTER"
+            FRT.DB.global.rcPopup.relPoint = relPoint or "CENTER"
+            FRT.DB.global.rcPopup.x = x
+            FRT.DB.global.rcPopup.y = y
+        end
+    end)
+
+    local stripe = header:CreateTexture(nil, "OVERLAY")
+    stripe:SetSize(3, 20)
+    stripe:SetPoint("LEFT", 10, 0)
+    local ar, ag, ab = Theme:GetAccent()
+    stripe:SetColorTexture(ar, ag, ab, 1)
+
+    local titleLbl = W.CreateLabel(header, FRT.L.RC_POPUP_TITLE, 12, Theme.COLORS.TEXT)
+    titleLbl:SetPoint("LEFT", 20, 0)
+
+    local statusLbl = W.CreateLabel(header, "", 11, Theme.COLORS.TEXT_DIM)
+    statusLbl:SetPoint("LEFT", titleLbl, "RIGHT", 12, 0)
+    self.popupStatusLbl = statusLbl
+
+    local closeX = W.CreateButton(header, "X", 24, 24, function() f:Hide() end, "ghost")
+    closeX:SetPoint("RIGHT", -6, 0)
+
+    Theme:RegisterCallback(function()
+        local r, g, b = Theme:GetAccent()
+        stripe:SetColorTexture(r, g, b, 1)
+        local pr, pg, pb, pa = Theme:GetPanelColor()
+        Theme:SetBGColor(f, pr, pg, pb, pa)
+        local hr, hg, hb, ha = Theme:GetHeaderColor()
+        Theme:SetBGColor(header, hr, hg, hb, ha)
+    end)
+
+    -- Summary strip (32px)
+    local sumBar = W.CreateCard(f, nil, 30, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
+    sumBar:SetPoint("TOPLEFT", 10, -44)
+    sumBar:SetPoint("TOPRIGHT", -10, -44)
+
+    local sumLbl = W.CreateLabel(sumBar, "", 11, Theme.COLORS.TEXT)
+    sumLbl:SetPoint("LEFT", 10, 0)
+    self.popupSumLbl = sumLbl
+
+    local onlyToggle = W.CreateToggle(sumBar, cfg.popupOnlyMissing ~= false, function(v)
+        cfg.popupOnlyMissing = v
+        self:RefreshReadyCheckPopup()
+    end)
+    onlyToggle:SetPoint("RIGHT", -8, 0)
+
+    local onlyLbl = W.CreateLabel(sumBar, FRT.L.RC_POPUP_ONLY_ISSUE, 11, Theme.COLORS.TEXT_DIM)
+    onlyLbl:SetPoint("RIGHT", onlyToggle, "LEFT", -6, 0)
+
+    -- Table header (24px)
+    local hdr = W.CreateCard(f, nil, 24, { 0.055, 0.048, 0.042, 0.96 }, Theme.COLORS.BORDER)
+    hdr:SetPoint("TOPLEFT", 10, -80)
+    hdr:SetPoint("TOPRIGHT", -10, -80)
+
+    local hSt = W.CreateLabel(hdr, P("状态", "St"), 10, Theme.COLORS.TEXT_MUTED, "CENTER")
+    hSt:SetPoint("LEFT", 4, 0); hSt:SetWidth(36)
+    local hNm = W.CreateLabel(hdr, FRT.L.RC_COL_MEMBER, 10, Theme.COLORS.TEXT_MUTED)
+    hNm:SetPoint("LEFT", 44, 0); hNm:SetWidth(152)
+    local hFl = W.CreateLabel(hdr, FRT.L.RC_COL_FLASK, 10, Theme.COLORS.TEXT_MUTED, "CENTER")
+    hFl:SetPoint("LEFT", 200, 0); hFl:SetWidth(66)
+    local hFd = W.CreateLabel(hdr, FRT.L.RC_COL_FOOD, 10, Theme.COLORS.TEXT_MUTED, "CENTER")
+    hFd:SetPoint("LEFT", 270, 0); hFd:SetWidth(46)
+    local hBf = W.CreateLabel(hdr, P("缺失核心Buff", "Missing Buffs"), 10, Theme.COLORS.TEXT_MUTED)
+    hBf:SetPoint("LEFT", 322, 0); hBf:SetPoint("RIGHT", -10, 0)
+
+    -- Scroll list
+    local listCard = W.CreateCard(f, nil, nil, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
+    listCard:SetPoint("TOPLEFT", 10, -106)
+    listCard:SetPoint("BOTTOMRIGHT", -10, 48)
+
+    local sf = W.CreateScrollFrame(listCard)
+    sf:SetPoint("TOPLEFT", 4, -4)
+    sf:SetPoint("BOTTOMRIGHT", -4, 4)
+    self.popupSF = sf
+
+    local emptyLbl = W.CreateLabel(listCard, FRT.L.RC_POPUP_ALL_GOOD, 12, Theme.COLORS.OK, "CENTER")
+    emptyLbl:SetPoint("CENTER", 0, 0)
+    emptyLbl:Hide()
+    self.popupEmptyLbl = emptyLbl
+
+    -- Footer (38px)
+    local foot = CreateFrame("Frame", nil, f)
+    foot:SetHeight(38)
+    foot:SetPoint("BOTTOMLEFT", 10, 6)
+    foot:SetPoint("BOTTOMRIGHT", -10, 6)
+
+    local refBtn = W.CreateButton(foot, P("刷新", "Refresh"), 58, 26, function()
+        self:RunCheck(false)
+    end, "default")
+    refBtn:SetPoint("LEFT", 0, 0)
+
+    local chDrop
+    chDrop = W.CreateDropdown(foot, 140, 26, function()
+        local out = {}
+        for i = 1, #Compat.ANNOUNCE_CHANNELS do
+            local ch = Compat.ANNOUNCE_CHANNELS[i]
+            out[#out + 1] = {
+                text = P(ch.labelZH, ch.labelEN),
+                value = ch.key,
+                selected = (cfg.announceChannel == ch.key),
+            }
+        end
+        return out
+    end, function(val, item)
+        cfg.announceChannel = val
+        local txt = item.text or Compat.GetChannelLabel(val)
+        chDrop:SetText(txt)
+        if self.mainChDrop then self.mainChDrop:SetText(txt) end
+    end, Compat.GetChannelLabel(cfg.announceChannel))
+    chDrop:SetPoint("LEFT", refBtn, "RIGHT", 6, 0)
+    self.popupChDrop = chDrop
+
+    local annBtn = W.CreateButton(foot, FRT.L.RC_BTN_ANNOUNCE, 84, 26, function()
+        self:RunCheck(true)
+    end, "accent")
+    annBtn:SetPoint("LEFT", chDrop, "RIGHT", 6, 0)
+
+    local closeBtn = W.CreateButton(foot, FRT.L.CLOSE, 56, 26, function()
+        f:Hide()
+    end, "default")
+    closeBtn:SetPoint("RIGHT", 0, 0)
+
+    local fullBtn = W.CreateButton(foot, FRT.L.RC_POPUP_OPEN_FULL, 76, 26, function()
+        if FRT.MainFrame then FRT.MainFrame:ShowPage("check", "status") end
+    end, "default")
+    fullBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+
+    -- Throttled countdown ticker
+    local elapsedAcc = 0
+    f:SetScript("OnUpdate", function(_, elapsed)
+        if not self.rcState.active then return end
+        elapsedAcc = elapsedAcc + (elapsed or 0)
+        if elapsedAcc >= 0.5 then
+            elapsedAcc = 0
+            self:UpdatePopupBadge()
+        end
+    end)
+
+    if FRT.UnlockMode and FRT.UnlockMode.RegisterMovable then
+        FRT.UnlockMode:RegisterMovable(f, {
+            label = FRT.L.RC_POPUP_TITLE,
+            dbKey = "rcPopup",
+            targetPage = "check",
+            targetTab = "status",
+        })
+    end
+
+    self.rcPopup = f
+    return f
+end
+
+function RaidCheck:ShowReadyCheckPopup(isPreview)
+    local f = self:EnsureReadyCheckPopup()
+    if isPreview then
+        self.rcState.preview = true
+        self.rcState.active = false
+        self:CollectReadyStatuses(nil)
+    end
+    if self.popupChDrop then
+        local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
+        self.popupChDrop:SetText(Compat.GetChannelLabel(cfg.announceChannel or "AUTO"))
+    end
+    f:Show()
+    self:RunCheck(false)
+end
+
+function RaidCheck:RefreshReadyCheckPopup()
+    if not (self.rcPopup and self.rcPopup:IsShown()) then return end
+    local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
+    local itemsMap = cfg.announceItems or {}
+    local onlyIssues = (cfg.popupOnlyMissing ~= false)
+
+    self:UpdatePopupBadge()
+
+    local total = #self.results
+    local readyCount, missFlask, missFood, missBuff = 0, 0, 0, 0
+    local entries = {}
+
+    for i = 1, total do
+        local res = self.results[i]
+        local m = res.member
+        local norm = Compat.NormalizeName(m.name) or m.name
+        local rcSt = self.rcState.status[norm] or "waiting"
+        if rcSt == "ready" then readyCount = readyCount + 1 end
+        if not res.flask then missFlask = missFlask + 1 end
+        if not res.food then missFood = missFood + 1 end
+
+        local missingNames = {}
+        for _, fam in ipairs(BUFF_FAMILIES) do
+            if itemsMap[fam.key] then
+                local applicable = (not fam.manaOnly) or IsManaClass(m.class)
+                if applicable and not res.buffs[fam.key] then
+                    missingNames[#missingNames + 1] = P(fam.nameZH, fam.nameEN)
+                end
+            end
+        end
+        if #missingNames > 0 then missBuff = missBuff + 1 end
+
+        local hasIssue = (rcSt ~= "ready") or res.hasMissing
+        local priority = 0
+        if rcSt == "notready" then
+            priority = 30
+        elseif rcSt == "waiting" then
+            priority = 20
+        elseif res.hasMissing then
+            priority = 10
+        end
+
+        if (not onlyIssues) or hasIssue then
+            entries[#entries + 1] = {
+                res = res,
+                rcSt = rcSt,
+                missingNames = missingNames,
+                priority = priority,
+            }
+        end
+    end
+
+    table.sort(entries, function(a, b)
+        if a.priority ~= b.priority then return a.priority > b.priority end
+        local ga = a.res.member.subgroup or 99
+        local gb = b.res.member.subgroup or 99
+        if ga ~= gb then return ga < gb end
+        return (a.res.member.shortName or "") < (b.res.member.shortName or "")
+    end)
+
+    if self.popupSumLbl then
+        self.popupSumLbl:SetText(P(
+            "就位 |cff0cd29f" .. readyCount .. "/" .. total .. "|r / 缺合剂 |cffff6b6b" .. missFlask .. "|r / 缺食物 |cffffb347" .. missFood .. "|r / 缺Buff |cffeab308" .. missBuff .. "|r",
+            "Ready |cff0cd29f" .. readyCount .. "/" .. total .. "|r / Flask |cffff6b6b" .. missFlask .. "|r / Food |cffffb347" .. missFood .. "|r / Buff |cffeab308" .. missBuff .. "|r"
+        ))
+    end
+
+    for i = 1, #self.popupRows do self.popupRows[i]:Hide() end
+
+    if #entries == 0 then
+        if self.popupEmptyLbl then self.popupEmptyLbl:Show() end
+        self.popupSF.content:SetHeight(60)
+        self.popupSF:UpdateThumb()
+        return
+    end
+    if self.popupEmptyLbl then self.popupEmptyLbl:Hide() end
+
+    local y = 0
+    for i = 1, #entries do
+        local e = entries[i]
+        local res = e.res
+        local m = res.member
+        local r = self.popupRows[i]
+        if not r then
+            r = CreateFrame("Frame", nil, self.popupSF.content)
+            r:SetHeight(24)
+            r.stLbl = W.CreateLabel(r, "", 11, Theme.COLORS.TEXT, "CENTER")
+            r.stLbl:SetPoint("LEFT", 2, 0); r.stLbl:SetWidth(36)
+            r.nameLbl = W.CreateLabel(r, "", 11, Theme.COLORS.TEXT)
+            r.nameLbl:SetPoint("LEFT", 40, 0); r.nameLbl:SetWidth(152)
+            r.nameLbl:SetJustifyH("LEFT")
+            r.flaskLbl = W.CreateLabel(r, "", 11, Theme.COLORS.TEXT, "CENTER")
+            r.flaskLbl:SetPoint("LEFT", 196, 0); r.flaskLbl:SetWidth(66)
+            r.foodLbl = W.CreateLabel(r, "", 11, Theme.COLORS.TEXT, "CENTER")
+            r.foodLbl:SetPoint("LEFT", 266, 0); r.foodLbl:SetWidth(46)
+            r.buffLbl = W.CreateLabel(r, "", 10, Theme.COLORS.TEXT)
+            r.buffLbl:SetPoint("LEFT", 318, 0); r.buffLbl:SetPoint("RIGHT", -6, 0)
+            r.buffLbl:SetJustifyH("LEFT")
+            self.popupRows[i] = r
+        end
+
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:SetPoint("TOPRIGHT", -6, -y)
+        Theme:SetBackdrop(r, (i % 2 == 1) and Theme.COLORS.BG_ROW_ODD or Theme.COLORS.BG_ROW_EVEN, { 1, 1, 1, 0.03 }, 1)
+
+        if e.rcSt == "ready" then
+            r.stLbl:SetText(Compat.ICON_OK)
+        elseif e.rcSt == "notready" then
+            r.stLbl:SetText(Compat.ICON_MISS)
+        else
+            r.stLbl:SetText(Compat.ICON_WARN)
+        end
+
+        local grpTag = P(m.subgroup .. "队", "G" .. m.subgroup)
+        r.nameLbl:SetText(Compat.ColorText(m.shortName, m.class) .. " |cff888888(" .. grpTag .. ")|r")
+        r.flaskLbl:SetText(res.flask and Compat.ICON_OK or Compat.ICON_MISS)
+        r.foodLbl:SetText(res.food and Compat.ICON_OK or Compat.ICON_MISS)
+        if #e.missingNames > 0 then
+            r.buffLbl:SetText("|cffeab308" .. table.concat(e.missingNames, ", ") .. "|r")
+        else
+            r.buffLbl:SetText(Compat.ICON_OK)
+        end
+
+        r:Show()
+        y = y + 26
+    end
+
+    self.popupSF.content:SetHeight(math.max(60, y + 6))
+    self.popupSF:UpdateThumb()
 end

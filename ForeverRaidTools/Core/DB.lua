@@ -72,6 +72,8 @@ local GLOBAL_DEFAULTS = {
     },
     raidCheck = {
         autoScanOnReadyCheck = true,
+        popupOnReadyCheck = true,
+        popupOnlyMissing = true,
         onlyShowMissing = false,
         announceChannel = "AUTO", -- AUTO | RAID | RAID_WARNING | PARTY | GUILD | OFFICER | SAY | SELF
         announceItems = {
@@ -84,6 +86,17 @@ local GLOBAL_DEFAULTS = {
             kings = true,
             might_wis = true,
         },
+    },
+    rcPopup = {
+        point = "CENTER",
+        relPoint = "CENTER",
+        x = 0,
+        y = 120,
+        scale = 1.0,
+    },
+    buffAssign = {
+        assignments = {}, -- [slotId] = normalizedName
+        announceChannel = "AUTO",
     },
     marksBar = {
         enabled = true,
@@ -147,6 +160,7 @@ function DB:ResetThemeAndPositions()
     self.global.theme = Compat.DeepCopy(GLOBAL_DEFAULTS.theme)
     self.global.quickBar = Compat.DeepCopy(GLOBAL_DEFAULTS.quickBar)
     self.global.ui = Compat.DeepCopy(GLOBAL_DEFAULTS.ui)
+    self.global.rcPopup = Compat.DeepCopy(GLOBAL_DEFAULTS.rcPopup)
     FRT:FireCallback("FRT_THEME_CHANGED")
     FRT:FireCallback("FRT_POSITIONS_RESET")
 end

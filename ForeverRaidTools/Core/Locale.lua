@@ -96,6 +96,8 @@ local STRINGS = {
         HELP_ROSTER = "  /frt roster - 阵容设置",
         HELP_NOTE = "  /frt note - 战术笔记",
         HELP_RC = "  /frt rc - 战前检查",
+        HELP_BUFFS = "  /frt buffs - Buff 职责分配（祝福/图腾/光环/诅咒）",
+        HELP_RCPOPUP = "  /frt rcpopup - 预览/打开就位确认检查弹窗",
         HELP_MARKS = "  /frt marks - 标记条设置",
         HELP_PULL = "  /frt pull [秒] - 发起开怪倒计时",
         HELP_INVITE = "  /frt invite - 邀请与组队",
@@ -157,6 +159,8 @@ local STRINGS = {
         ROSTER_CUSTOM_EMPTY = "还没有自定义模板。点击上方「新建空白模板」、「捕获当前团队」或从「通用模板」复制一份。",
 
         -- RaidCheck
+        RC_TAB_STATUS = "状态检查",
+        RC_TAB_ASSIGN = "职责分配",
         RC_BTN_SCAN = "立即检查",
         RC_BTN_READY = "发起就位确认",
         RC_BTN_ANNOUNCE = "通报缺项",
@@ -168,6 +172,23 @@ local STRINGS = {
         RC_ANN_ALL_OK = "全员合剂与食物已齐！",
         RC_ANN_MISS_FLASK = "缺合剂/药剂",
         RC_ANN_MISS_FOOD = "缺食物",
+        RC_POPUP_TITLE = "战前就位确认",
+        RC_POPUP_TOGGLE = "就位弹窗(团长/A)",
+        RC_POPUP_PREVIEW = "就位弹窗",
+        RC_POPUP_ONLY_ISSUE = "仅看缺项/未就位",
+        RC_POPUP_OPEN_FULL = "完整面板",
+        RC_POPUP_LIVE = "就位确认中",
+        RC_POPUP_DONE = "就位确认已结束",
+        RC_POPUP_PREVIEW_TAG = "预览模式",
+        RC_POPUP_ALL_GOOD = "全员就位且已勾选项目齐全！",
+
+        -- BuffAssign
+        BA_BTN_AUTO = "自动按职责分配",
+        BA_BTN_ANNOUNCE = "通报分配",
+        BA_BTN_TO_NOTE = "写入战术笔记",
+        BA_UNASSIGNED = "未分配",
+        BA_NO_MEMBER = "团队中无可用职业",
+        BA_CLEAR_SLOT = "清除分配",
 
         -- Settings
         SET_SEC_LANG = "语言设置",
@@ -288,6 +309,8 @@ local STRINGS = {
         HELP_ROSTER = "  /frt roster - Roster setup",
         HELP_NOTE = "  /frt note - Tactical note",
         HELP_RC = "  /frt rc - Raid check",
+        HELP_BUFFS = "  /frt buffs - Buff & totem assignments",
+        HELP_RCPOPUP = "  /frt rcpopup - Open/preview Ready Check audit popup",
         HELP_MARKS = "  /frt marks - Marks bar settings",
         HELP_PULL = "  /frt pull [sec] - Start pull countdown",
         HELP_INVITE = "  /frt invite - Invite tools",
@@ -349,6 +372,8 @@ local STRINGS = {
         ROSTER_CUSTOM_EMPTY = "No custom templates yet. Click New Blank, Capture Raid, or copy from Built-in Templates.",
 
         -- RaidCheck
+        RC_TAB_STATUS = "Buff Status",
+        RC_TAB_ASSIGN = "Buff Assign",
         RC_BTN_SCAN = "Check Now",
         RC_BTN_READY = "Ready Check",
         RC_BTN_ANNOUNCE = "Announce Gaps",
@@ -360,6 +385,23 @@ local STRINGS = {
         RC_ANN_ALL_OK = "All flasks and food buffs are covered!",
         RC_ANN_MISS_FLASK = "Missing Flask/Elixir",
         RC_ANN_MISS_FOOD = "Missing Food",
+        RC_POPUP_TITLE = "Ready Check Audit",
+        RC_POPUP_TOGGLE = "RL/A Popup",
+        RC_POPUP_PREVIEW = "RC Popup",
+        RC_POPUP_ONLY_ISSUE = "Issues / Not Ready",
+        RC_POPUP_OPEN_FULL = "Full Panel",
+        RC_POPUP_LIVE = "Ready Check Active",
+        RC_POPUP_DONE = "Ready Check Ended",
+        RC_POPUP_PREVIEW_TAG = "Preview",
+        RC_POPUP_ALL_GOOD = "All ready & checked buffs covered!",
+
+        -- BuffAssign
+        BA_BTN_AUTO = "Auto Assign",
+        BA_BTN_ANNOUNCE = "Announce",
+        BA_BTN_TO_NOTE = "Send to Note",
+        BA_UNASSIGNED = "Unassigned",
+        BA_NO_MEMBER = "No eligible class",
+        BA_CLEAR_SLOT = "Clear slot",
 
         -- Settings
         SET_SEC_LANG = "Language",

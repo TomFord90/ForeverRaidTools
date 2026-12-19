@@ -2,7 +2,7 @@ local addonName, FRT = ...
 
 _G.ForeverRaidTools = FRT
 FRT.name = addonName or "ForeverRaidTools"
-FRT.version = "0.2.1"
+FRT.version = "0.2.2"
 FRT.modules = FRT.modules or {}
 
 local Compat = FRT.Compat
@@ -119,8 +119,14 @@ local function HandleSlash(msg)
     elseif cmd == "note" then
         if FRT.MainFrame then FRT.MainFrame:ShowPage("note") end
     elseif cmd == "rc" or cmd == "check" then
-        if FRT.MainFrame then FRT.MainFrame:ShowPage("check") end
+        if FRT.MainFrame then FRT.MainFrame:ShowPage("check", "status") end
         if FRT.RaidCheck then FRT.RaidCheck:RunCheck(false) end
+    elseif cmd == "rcpopup" or cmd == "popup" then
+        if FRT.RaidCheck and FRT.RaidCheck.ShowReadyCheckPopup then
+            FRT.RaidCheck:ShowReadyCheckPopup(true)
+        end
+    elseif cmd == "buffs" or cmd == "assign" or cmd == "buffassign" then
+        if FRT.MainFrame then FRT.MainFrame:ShowPage("check", "assign") end
     elseif cmd == "marks" or cmd == "mark" then
         if FRT.MainFrame then FRT.MainFrame:ShowPage("marks") end
     elseif cmd == "invite" or cmd == "inv" then
@@ -141,6 +147,8 @@ local function HandleSlash(msg)
         Compat.Print(L.HELP_ROSTER)
         Compat.Print(L.HELP_NOTE)
         Compat.Print(L.HELP_RC)
+        Compat.Print(L.HELP_BUFFS)
+        Compat.Print(L.HELP_RCPOPUP)
         Compat.Print(L.HELP_MARKS)
         Compat.Print(L.HELP_PULL)
         Compat.Print(L.HELP_INVITE)
@@ -181,6 +189,7 @@ FRT:RegisterEvent("ADDON_LOADED", function(_, loadedName)
     if FRT.MainFrame and FRT.MainFrame.Init then FRT.MainFrame:Init() end
     if FRT.RosterUI and FRT.RosterUI.Init then FRT.RosterUI:Init() end
     if FRT.Note and FRT.Note.Init then FRT.Note:Init() end
+    if FRT.BuffAssign and FRT.BuffAssign.Init then FRT.BuffAssign:Init() end
     if FRT.RaidCheck and FRT.RaidCheck.Init then FRT.RaidCheck:Init() end
     if FRT.MarksBar and FRT.MarksBar.Init then FRT.MarksBar:Init() end
     if FRT.InviteTool and FRT.InviteTool.Init then FRT.InviteTool:Init() end

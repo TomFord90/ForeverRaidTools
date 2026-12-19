@@ -6,13 +6,13 @@
 
 面向 **《魔兽世界：无限》(WoW Forever / Camelot `16001`)** 的团本阵容模板、天赋专精自动分队与团本实用工具套件。
 
-[![Version](https://img.shields.io/badge/version-0.2.1-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.2-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-安装方式)
-[![Checks](https://img.shields.io/badge/offline%20checks-26%2F26%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
+[![Checks](https://img.shields.io/badge/offline%20checks-27%2F27%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**v0.2.1** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
+**v0.2.2** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
 
 ---
 
@@ -32,8 +32,10 @@
    - **海加尔峰（20人，14 个）**：通用全 Buff 标准团 + **全部 13 个 Boss 独立模板**（班达拉尔至荒野之王，针对 3T 波次、5 奶驱病/团刷、双猎人宁神、打断组与双战栗图腾优化）。
    - **奥妮克希亚的巢穴（40人，2 个）**：标准 40 人团（`3T 9N 28DPS`）与速通压奶团（`2T 8N 30DPS`）。
    - 支持按团本筛选、Boss/机制关键词实时搜索、可滚动下拉菜单及 `!FRT:TPL:v1:` 字符串分享导出。
-3. **战前检查**
-   - 检查合剂/药剂、食物及全团增益，列名使用完整清晰中文：**`耐力 / 爪子 / 智力 / 精神 / 王者 / 力量/回蓝`**。
+3. **战前检查与 Buff 职责分配**
+   - 检查合剂/药剂、食物及全团增益，列名使用完整清晰中文：**`耐力 / 爪子 / 智力 / 精神 / 王者 / 力量/回蓝`**，支持勾选通报内容与 8 频道选择。
+   - **就位确认团长/A 弹窗**：发起就位确认时自动为团长与助理弹出缺项确认框体，实时刷新就位状态与吃喝/Buff 情况（进战自动隐藏）。
+   - **Buff / 图腾职责分配**：覆盖 7 大职业 23 个槽位（圣骑士祝福与光环、萨满图腾、牧/德/法/术/战/贼职责），支持按专精自动分配、多频道通报及一键写入战术笔记。
 4. **战术笔记浮窗**
    - 主笔记同步全团 + 个人备忘，支持 `{skull}` 等标记图标、`{spell:ID}`、`{time:00:30}` 开战时间轴高亮与模拟计时。
 5. **团本标记条**
@@ -59,6 +61,8 @@
 | `/frt roster` | 打开阵容设置 |
 | `/frt note` | 打开战术笔记 |
 | `/frt rc` | 打开战前检查并立即扫描 |
+| `/frt buffs` | 打开 Buff 与图腾职责分配 |
+| `/frt rcpopup` | 预览 / 打开就位确认检查弹窗 |
 | `/frt marks` | 打开标记条设置 |
 | `/frt pull [秒]` | 发起开怪倒计时 |
 | `/frt invite` | 打开邀请与组队 |

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.2 (2026-12-19)
+
+### Added
+- **Buff & Totem Duty Assignments (`Modules/BuffAssign.lua`)**: Added as Sub-tab 2 (`职责分配` / `Buff Assign`) inside **Raid Check** (with `/frt buffs`, `/frt assign`, and Minimap right-click menu shortcuts). Covers 7 class groups and 23 WoW Forever slots (Paladin Blessings & Auras, Shaman Totems, Priest/Druid/Mage/Warlock/Warrior/Rogue duties) with spec-priority auto-assignment, manual member dropdowns, multi-channel chat announcements, and one-click export to Tactical Note.
+- **Ready Check Confirmation Popup for RL & Assistants (`Modules/RaidCheck.lua`)**: Automatically pops up out of combat for Raid Leader / Raid Assistants (`A`) on `READY_CHECK` (toggleable in Raid Check toolbar; previewable anytime via button or `/frt rcpopup`). Displays live ready status, countdown, missing Flasks/Food/core buffs, debounced `UNIT_AURA` updates while visible, channel-synced announce button, and auto-hide on combat start.
+
+### Fixed
+- **Multi-Line Chat Announcements (`Core/Compat.lua`, `Modules/BuffAssign.lua`)**: Switched `Compat.SendChatLines` to synchronous hardware-event sending with `SanitizeChatLine` (replacing `|` with `/`, local print fallback on failure) and changed `BuffAssign` separators from `" | "` to `" / "` so all lines send reliably in WoW Forever.
+
 ## v0.2.1 (2026-12-19)
 
 ### Improved
