@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.0 (2026-12-19)
+
+### Added
+- **Custom Addon Icon (`Media/FRT_Icon.tga` & `FRT_Icon.png`)**: Cropped and converted to `256x256` 32-bit BGRA TGA for WoW Forever; wired into `## IconTexture`, main panel header, Setup Wizard header, minimap button, Blizzard Options panel, and GitHub README.
+- **Standalone Minimap Button (`UI/MinimapButton.lua`)**: Supports circular & square minimaps, drag-to-reposition with angle persistence, lock toggle, hover tooltip with current template name, `Shift + Left-Click` to toggle HUD Unlock Mode, and right-click quick menu.
+- **Blizzard Options Panel (`UI/BlizzardOptions.lua`)**: Registered under `ESC -> Options -> AddOns` (`Settings.RegisterCanvasLayoutCategory` with `InterfaceOptions_AddCategory` fallback) with quick launch buttons, live-synced toggles, language selector, and slash command cheat sheet.
+
+### Changed
+- GitHub homepage (`README.md`) is now Simplified Chinese; English documentation moved to `README.en-US.md`.
+
 ## v0.1.0 (2026-12-19)
 
 Initial public release of **ForeverRaidTools** for *World of Warcraft: Forever* (`Camelot`, Interface `16001`).

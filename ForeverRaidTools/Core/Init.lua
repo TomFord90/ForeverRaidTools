@@ -2,7 +2,7 @@ local addonName, FRT = ...
 
 _G.ForeverRaidTools = FRT
 FRT.name = addonName or "ForeverRaidTools"
-FRT.version = "0.1.0"
+FRT.version = "0.2.0"
 FRT.modules = FRT.modules or {}
 
 local Compat = FRT.Compat
@@ -187,6 +187,8 @@ FRT:RegisterEvent("ADDON_LOADED", function(_, loadedName)
     if FRT.Logs and FRT.Logs.Init then FRT.Logs:Init() end
     if FRT.SettingsUI and FRT.SettingsUI.Init then FRT.SettingsUI:Init() end
     if FRT.SetupWizard and FRT.SetupWizard.Init then FRT.SetupWizard:Init() end
+    if FRT.MinimapButton and FRT.MinimapButton.Init then FRT.MinimapButton:Init() end
+    if FRT.BlizzardOptions and FRT.BlizzardOptions.Init then FRT.BlizzardOptions:Init() end
     FRT:FireCallback("FRT_READY")
 end)
 

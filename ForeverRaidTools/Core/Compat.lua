@@ -10,6 +10,7 @@ local concat = table.concat
 -- Client flags
 Compat.IS_FOREVER = (_G.WOW_PROJECT_ID == 18) or true
 Compat.ADDON_NAME = addonName or "ForeverRaidTools"
+Compat.ADDON_ICON = "Interface\\AddOns\\ForeverRaidTools\\Media\\FRT_Icon.tga"
 
 -- Secret Value / Access safety guards for WoW Forever (12.x-derived engine)
 function Compat.SafeValue(v)

@@ -1,5 +1,6 @@
 sync_to_forever.ps1
 *.zip
+watermarked_img_*.webp
 .DS_Store
 Thumbs.db
 *.bak

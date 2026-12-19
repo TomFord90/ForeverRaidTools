@@ -49,12 +49,18 @@ function SetupWizard:Build()
     header:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
 
     local brandBar = header:CreateTexture(nil, "OVERLAY")
-    brandBar:SetSize(4, 24)
-    brandBar:SetPoint("LEFT", 16, 0)
+    brandBar:SetSize(3, 26)
+    brandBar:SetPoint("LEFT", 10, 0)
     brandBar:SetColorTexture(Theme:GetAccent())
 
+    local brandIcon = header:CreateTexture(nil, "ARTWORK")
+    brandIcon:SetSize(26, 26)
+    brandIcon:SetPoint("LEFT", 18, 0)
+    brandIcon:SetTexture(Compat.ADDON_ICON)
+    brandIcon:SetTexCoord(0.04, 0.96, 0.04, 0.96)
+
     local title = W.CreateLabel(header, FRT.L.WIZ_TITLE, 14, Theme.COLORS.TEXT)
-    title:SetPoint("LEFT", 28, 0)
+    title:SetPoint("LEFT", 52, 0)
 
     local stepBadge = W.CreateLabel(header, "1 / 4", 11, Theme.COLORS.TEXT_DIM, "RIGHT")
     stepBadge:SetPoint("RIGHT", -48, 0)

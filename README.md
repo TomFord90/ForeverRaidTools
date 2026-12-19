@@ -1,85 +1,84 @@
+<img src="ForeverRaidTools/Media/FRT_Icon.png" width="76" align="right" alt="ForeverRaidTools">
+
 # ForeverRaidTools
 
-> **[简体中文说明 / 安装与使用指南 (README.zh-CN.md)](README.zh-CN.md)**
+> **[English Documentation (README.en-US.md)](README.en-US.md)** · **[更新日志 (CHANGELOG.md)](CHANGELOG.md)**
 
-**Spec-aware raid roster templates, auto-sorting, and raid utility suite built for World of Warcraft: Forever.**
+面向 **《魔兽世界：无限》(WoW Forever / Camelot `16001`)** 的团本阵容模板、天赋专精自动分队与团本实用工具套件。
 
-[![Version](https://img.shields.io/badge/version-0.1.0-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.0-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
-[![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-installation)
-[![Checks](https://img.shields.io/badge/offline%20checks-24%2F24%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
+[![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-安装方式)
+[![Checks](https://img.shields.io/badge/offline%20checks-26%2F26%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**Version 0.1.0** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
-
----
-
-**ForeverRaidTools (`FRT`, `/frt`)** lets raid leaders build **reusable, spec-based roster templates** instead of hardcoding player names. It reads real WoW Forever talent trees (`C_Traits`) and signature talents to distinguish hybrid specs (like Bear Tank vs Cat DPS), checks raid-wide and party-only buffs, and sorts your raid cleanly in two safe phases.
+**v0.2.0** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
 
 ---
 
-## Highlights
-
-- **Spec-based auto-sorting** — Template slots accept Spec, Class, Role, or Player. Change players every week without editing templates.
-- **4-tier hybrid spec detection** — `L0 Manual Lock` -> `L1 C_Traits + Signature Talents` (e.g. Druid Bear Tank *Natural Reaction* `417051`, Fury-Prot Warrior, Hybrid Prot Paladin, Enhancement Shaman Tank) -> `L2 Aura Hints` -> `L3 Role Fallback`.
-- **Live async target diagnostic** — Inspect yourself or any nearby player (even outside your party/raid), showing tree points and localized talent names.
-- **22 built-in WoW Forever templates** — Ready-to-use comps for **The Barrow Deeps (10m)**, **Hyjal Summit (20m, all 13 bosses)**, and **Onyxia's Lair (40m)** with raid filters & boss search.
-- **Offline Mock Raid testing** — Test scanning, matching, and sorting with 10 / 20 / 40 scrambled mock members directly from the Roster toolbar (`/frt mock 20`).
-- **Raid Check** — Tracks Flasks/Elixirs, Food, and full-name raid buffs (`Fort`, `MotW`, `Int`, `Spirit`, `Kings`, `Might/Wis`).
-- **Tactical Note HUD** — Synced raid note + personal note with raid icons, `{spell:ID}`, `{time:MM:SS}` live countdown highlights, and presets.
-- **Marks Bar** — Taint-free `SecureActionButtonTemplate` bar for target marks (1-8), world markers (1-8 + clear), Ready Check, and Pull Countdown.
-- **Invite & Guild Rank Tools** — Whisper auto-invite, template-gap guild invites, and **real guild rank multi-select checkboxes** for batch inviting and auto-promoting Assistants (`A`).
-- **Attendance & Combat Logs** — Auto-logging in raids/dungeons, pull roster snapshots, and text export.
-- **Bilingual & Setup Wizard** — Auto-detects `GetLocale()` (`zhCN`/`zhTW` vs `enUS`), includes a 4-step First-Time Setup Wizard (`/frt setup`), and syncs accent/panel colors with **EllesmereUI** when installed.
+**ForeverRaidTools (`FRT`, `/frt`)** 让你像搭积木一样用 **专精 / 职业 / 职责** 定义团本阵容模板，无需像传统插件那样每换一个人都手改名单。插件通过读取无限服原生天赋树（`C_Traits`）与关键标志天赋自动识别混合职业职责（如熊T/猫德、狂暴T、混合防骑、萨满T），并一键安全调组。
 
 ---
 
-## Built-in Raid & Boss Templates (22 Total)
+## 核心特性
 
-| Raid | Size | Templates | Key Focus |
-| :--- | :---: | :---: | :--- |
-| **The Barrow Deeps** | 10m | 6 | General Prog (2T/3H), Speed Farm (2T/2H), Well of Sorrow (4m DPS), Khalith (Poison), Ravus & Darlissa (Spread), Sonya / Umbrinoth (3H + Blood Pact) |
-| **Hyjal Summit** | 20m | 14 | General All-Buffs + **all 13 individual bosses** (`Bandalar` through `The Wild King`), tuned for 3T waves, 5H dispel/AoE checks, Tranq Hunters, Kick Squads, and dual Tremor Totems |
-| **Onyxia's Lair** | 40m | 2 | Standard (`3T 9H 28DPS`) & Speed (`2T 8H 30DPS`), MT Tremor + Blood Pact + heavy ranged for P2 |
+1. **按专精自动分队（免填人名）**
+   - 槽位支持 **精准专精 / 职业通配 / 泛化职责 / 指定玩家** 四级优先级匹配。
+   - **四级识别链**：`L0 手动锁定` -> `L1 原生天赋点数 + 标志天赋`（如熊T《自然反射》`417051` 5 点） -> `L2 脱战光环推测` -> `L3 团队职责兜底`。
+   - **实时诊断测试**：支持「测自己」和「测目标」（含不在小队的路人），直接显示三系点数与**天赋名称**（不显示原始 SpellID）。
+   - **离线模拟团队**：支持 10 / 20 / 40 人模拟团一键打乱与分队预览（`/frt mock 20`）。
+2. **内置 22 个无限服真实团本与 Boss 模板**
+   - **深穴（10人，6 个）**：通用开荒、通用速推、悲伤之井（4分钟DPS压榨）、恐网者卡利斯（双Boss清毒）、双子恋人拉乌斯与达丽莎、尾王索尼娅/暗影之王（三奶血契）。
+   - **海加尔峰（20人，14 个）**：通用全 Buff 标准团 + **全部 13 个 Boss 独立模板**（班达拉尔至荒野之王，针对 3T 波次、5 奶驱病/团刷、双猎人宁神、打断组与双战栗图腾优化）。
+   - **奥妮克希亚的巢穴（40人，2 个）**：标准 40 人团（`3T 9N 28DPS`）与速通压奶团（`2T 8N 30DPS`）。
+   - 支持按团本筛选、Boss/机制关键词实时搜索、可滚动下拉菜单及 `!FRT:TPL:v1:` 字符串分享导出。
+3. **战前检查**
+   - 检查合剂/药剂、食物及全团增益，列名使用完整清晰中文：**`耐力 / 爪子 / 智力 / 精神 / 王者 / 力量/回蓝`**。
+4. **战术笔记浮窗**
+   - 主笔记同步全团 + 个人备忘，支持 `{skull}` 等标记图标、`{spell:ID}`、`{time:00:30}` 开战时间轴高亮与模拟计时。
+5. **团本标记条**
+   - 基于 `SecureActionButtonTemplate` 实现，支持 1-8 目标标记、1-8 世界光柱、清光柱、就位确认与开怪倒数。
+6. **邀请与组队（真实会阶多选）**
+   - 支持密语关键词自动邀请、按模板缺口邀人。
+   - 读取当前公会**真实会阶名称**，使用**多选勾选框**进行**按会阶群邀**与**按会阶自动给 A（助理）**。
+7. **考勤与日志**
+   - 进团本/5人本自动开启战斗日志、开怪自动保存出勤快照、文本导出。
+8. **快捷入口与个性化**
+   - **定制插件图标**：集成于插件列表、主界面、设置导引与小地图按钮。
+   - **独立小地图按钮**：适配圆形/方形小地图，支持拖拽定位、锁定开关、左键开面板、`Shift+左键` 解锁浮窗、右键快捷菜单。
+   - **`ESC -> 选项 -> 插件` 设置页**：提供快捷打开主界面、解锁浮窗、设置导引、常用开关、语言切换及指令速查。
+   - **双语与首次导引**：自动读取 `GetLocale()` 切换简中 / English（支持手动切换并重载）；首次登录自动弹出 4 步设置导引（`/frt setup` 可重开）；检测到 **EllesmereUI** 时自动同步主题色。
 
 ---
 
-## Slash Commands
+## 常用指令
 
-| Command | Action |
+| 指令 | 说明 |
 | :--- | :--- |
-| `/frt` | Toggle main window |
-| `/frt roster` | Open Roster Setup |
-| `/frt note` | Open Tactical Note |
-| `/frt rc` | Open Raid Check and scan |
-| `/frt marks` | Open Marks Bar settings |
-| `/frt pull [sec]` | Start pull countdown |
-| `/frt invite` | Open Invite Tools |
-| `/frt logs` | Open Attendance & Combat Logs |
-| `/frt unlock` | Enter/exit HUD drag & 4px snap-align mode |
-| `/frt scan` | Force rescan raid talent specs |
-| `/frt mock [10\|20\|40\|shuffle\|off]` | Run offline mock raid simulation |
-| `/frt apply <name>` | Auto-match and sort using a template name |
-| `/frt setup` | Re-run First-Time Setup Wizard |
+| `/frt` | 打开 / 关闭主界面 |
+| `/frt roster` | 打开阵容设置 |
+| `/frt note` | 打开战术笔记 |
+| `/frt rc` | 打开战前检查并立即扫描 |
+| `/frt marks` | 打开标记条设置 |
+| `/frt pull [秒]` | 发起开怪倒计时 |
+| `/frt invite` | 打开邀请与组队 |
+| `/frt logs` | 打开考勤与日志 |
+| `/frt unlock` | 进入 / 退出浮窗拖拽解锁模式 |
+| `/frt scan` | 强制重新扫描全团天赋专精 |
+| `/frt mock [10\|20\|40\|shuffle\|off]` | 开启 / 打乱 / 退出离线模拟团队 |
+| `/frt apply <模板名>` | 按模板自动匹配并分队 |
+| `/frt setup` | 重新打开首次设置导引 |
 
 ---
 
-## Installation
+## 安装方式
 
-1. Download the latest `ForeverRaidTools-v*.zip` from [**Releases**](../../releases).
-2. Extract the **`ForeverRaidTools`** folder into `World of Warcraft\_forever_\Interface\AddOns\`.
-3. Restart the game (or `/reload` on updates that do not add new `.toc` files) and type **`/frt`**.
-
----
-
-## Roadmap
-
-- Minimap button (quick left/right click menu)
-- Blizzard ESC -> Options -> AddOns settings entry
-- Custom addon icon
+1. 前往右侧 [**Releases**](../../releases) 下载最新的 `ForeverRaidTools-v*.zip`。
+2. 解压后将 **`ForeverRaidTools`** 文件夹放入：`World of Warcraft\_forever_\Interface\AddOns\`。
+3. 首次安装或新增文件时需重启游戏客户端（仅代码更新可 `/reload`），进游戏输入 **`/frt`** 或点击小地图按钮打开主界面。
 
 ---
 
-## License
+## 开源协议
 
-MIT License — see [LICENSE](LICENSE).
+MIT License — 详见 [LICENSE](LICENSE)。

@@ -142,6 +142,22 @@ function SettingsUI:Build(parent)
         end, "accent"), 2
     )
 
+    AddRow(
+        FRT.L.SET_MM_ENABLE,
+        FRT.L.SET_MM_SUB,
+        W.CreateToggle(c, gcfg.minimap.enabled ~= false, function(v)
+            gcfg.minimap.enabled = v
+            if FRT.MinimapButton then FRT.MinimapButton:ApplyVisibility() end
+        end), 3
+    )
+    AddRow(
+        FRT.L.SET_MM_LOCK,
+        FRT.L.SET_MM_LOCK_SUB,
+        W.CreateToggle(c, gcfg.minimap.locked == true, function(v)
+            gcfg.minimap.locked = v
+        end), 4
+    )
+
     y = y + 10
     AddHeader(FRT.L.SET_SEC_AUTO)
     AddRow(

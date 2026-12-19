@@ -67,10 +67,10 @@ function MainFrame:Init()
         end
     end)
 
-    -- Brand Mark
+    -- Brand Mark (Custom Addon Icon)
     local brandBar = header:CreateTexture(nil, "OVERLAY")
-    brandBar:SetSize(4, 24)
-    brandBar:SetPoint("LEFT", 16, 0)
+    brandBar:SetSize(3, 28)
+    brandBar:SetPoint("LEFT", 10, 0)
     local ar, ag, ab = Theme:GetAccent()
     brandBar:SetColorTexture(ar, ag, ab, 1)
     Theme:RegisterCallback(function()
@@ -78,10 +78,16 @@ function MainFrame:Init()
         brandBar:SetColorTexture(r, g, b, 1)
     end)
 
+    local brandIcon = header:CreateTexture(nil, "ARTWORK")
+    brandIcon:SetSize(28, 28)
+    brandIcon:SetPoint("LEFT", 18, 0)
+    brandIcon:SetTexture(Compat.ADDON_ICON)
+    brandIcon:SetTexCoord(0.04, 0.96, 0.04, 0.96)
+
     local brandTitle = W.CreateLabel(header, "ForeverRaidTools", 15, Theme.COLORS.TEXT)
-    brandTitle:SetPoint("LEFT", 28, 6)
+    brandTitle:SetPoint("LEFT", 54, 6)
     local brandSub = W.CreateLabel(header, FRT.L.BRAND_SUB .. FRT.version, 10, Theme.COLORS.TEXT_DIM)
-    brandSub:SetPoint("LEFT", 28, -9)
+    brandSub:SetPoint("LEFT", 54, -9)
 
     local pageTitle = W.CreateLabel(header, FRT.L.PAGE_ROSTER, 13, Theme.COLORS.TEXT)
     pageTitle:SetPoint("LEFT", 224, 0)

@@ -14,6 +14,11 @@ local GLOBAL_DEFAULTS = {
         syncEllesmereUI = true,
         uiScale = 1.0,
     },
+    minimap = {
+        enabled = true,
+        locked = false,
+        angle = 225,
+    },
     quickBar = {
         enabled = true,
         locked = true,

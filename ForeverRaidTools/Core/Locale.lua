@@ -218,6 +218,21 @@ local STRINGS = {
         WIZ_STEP3_DESC = "开关会实时生效，之后可在主界面或 /frt unlock 中随时调整位置。",
         WIZ_STEP4_TITLE = "4. 一切就绪，祝开荒顺利！",
         WIZ_STEP4_DESC = "以下是你的初始配置摘要与常用指令：",
+
+        -- Minimap & Blizzard Options
+        MM_TIP_LEFT = "左键：打开 / 关闭主界面",
+        MM_TIP_RIGHT = "右键：快捷菜单",
+        MM_TIP_SHIFT = "Shift + 左键：解锁 / 锁定浮窗",
+        MM_TIP_DRAG = "拖拽：调整小地图按钮位置",
+        MM_HIDE = "隐藏小地图按钮",
+        SET_MM_ENABLE = "显示小地图按钮",
+        SET_MM_SUB = "在小地图边缘显示 ForeverRaidTools 快捷图标",
+        SET_MM_LOCK = "锁定小地图按钮位置",
+        SET_MM_LOCK_SUB = "锁定后防止误拖小地图按钮",
+        BLIZZ_OPEN_MAIN = "打开主界面",
+        BLIZZ_DESC = "面向《魔兽世界：无限》的团本阵容模板、天赋专精自动分队与团本实用工具。",
+        BLIZZ_QUICK_SETTINGS = "常用开关",
+        BLIZZ_COMMANDS = "常用指令",
     },
     enUS = {
         -- General / Common
@@ -395,6 +410,21 @@ local STRINGS = {
         WIZ_STEP3_DESC = "Changes apply live. Use /frt unlock anytime to drag and align frames.",
         WIZ_STEP4_TITLE = "4. Ready to Raid!",
         WIZ_STEP4_DESC = "Summary of your initial setup and quick commands:",
+
+        -- Minimap & Blizzard Options
+        MM_TIP_LEFT = "Left-click: Toggle main window",
+        MM_TIP_RIGHT = "Right-click: Quick menu",
+        MM_TIP_SHIFT = "Shift + Left-click: Unlock / Lock HUD",
+        MM_TIP_DRAG = "Drag: Move minimap button",
+        MM_HIDE = "Hide Minimap Button",
+        SET_MM_ENABLE = "Show Minimap Button",
+        SET_MM_SUB = "Displays the ForeverRaidTools icon around the minimap",
+        SET_MM_LOCK = "Lock Minimap Button",
+        SET_MM_LOCK_SUB = "Prevents accidentally dragging the minimap button",
+        BLIZZ_OPEN_MAIN = "Open Main Panel",
+        BLIZZ_DESC = "Raid roster templates, talent-based auto-sorting, and raid utilities for World of Warcraft: Forever.",
+        BLIZZ_QUICK_SETTINGS = "Quick Toggles",
+        BLIZZ_COMMANDS = "Slash Commands",
     },
 }
 
