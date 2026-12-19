@@ -1,0 +1,42 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cff0cd29fForever|rRaidTools
+## Title-zhCN: |cff0cd29fForever|r 团本工具
+## Notes: Raid roster templates, talent-based auto-sorting, and raid utility suite for World of Warcraft: Forever.
+## Notes-zhCN: 面向《魔兽世界：无限》的团本阵容模板与天赋专精自动分队工具。
+## Author: 90
+## Version: 0.1.0
+## SavedVariables: ForeverRaidToolsDB
+## SavedVariablesPerCharacter: ForeverRaidToolsCharDB
+## OptionalDeps: EllesmereUI
+## AddonCompartmentFunc: ForeverRaidTools_OnAddonCompartmentClick
+
+Core/Compat.lua
+Core/Locale.lua
+Core/Init.lua
+Core/DB.lua
+Core/Comm.lua
+
+Data/SpecRules.lua
+Data/ForeverBuffs.lua
+Data/DefaultTemplates.lua
+
+UI/Theme.lua
+UI/Widgets.lua
+UI/UnlockMode.lua
+UI/MainFrame.lua
+UI/SetupWizard.lua
+
+Modules/Roster/TalentScanner.lua
+Modules/Roster/Matcher.lua
+Modules/Roster/GroupSorter.lua
+Modules/Roster/Serializer.lua
+Modules/Roster/RosterUI.lua
+
+Modules/Note.lua
+Modules/RaidCheck.lua
+Modules/MarksBar.lua
+Modules/InviteTool.lua
+Modules/Logs.lua
+
+Modules/Settings.lua
