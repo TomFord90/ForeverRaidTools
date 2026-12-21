@@ -195,6 +195,12 @@ function RaidCheck:Init()
         end
     end)
 
+    FRT:RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
+        if self:IsStatusVisible() then
+            self:ScheduleLiveRefresh(0.4)
+        end
+    end)
+
     FRT:RegisterCallback("FRT_ROSTER_CHANGED", function()
         if self:IsStatusVisible() then
             self:ScheduleLiveRefresh(0.25)
@@ -323,58 +329,206 @@ local function CollectMissingLabels(res, itemsMap)
     return miss
 end
 
+local function GetCurrentInstanceContext()
+    local inInst, instType = false, nil
+    if type(_G.IsInInstance) == "function" then
+        local ok, ii, it = pcall(_G.IsInInstance)
+        if ok then
+            inInst = (ii == true)
+            instType = it
+        end
+    end
+    if not inInst then
+        return { inInstance = false }
+    end
+
+    local instName, instID
+    if type(_G.GetInstanceInfo) == "function" then
+        local ok, nm, _, _, _, _, _, _, id = pcall(_G.GetInstanceInfo)
+        if ok then
+            instName = Compat.SafeValue(nm)
+            instID = Compat.SafeValue(id)
+        end
+    end
+
+    local realZone
+    if type(_G.GetRealZoneText) == "function" then
+        local ok, rz = pcall(_G.GetRealZoneText)
+        if ok then realZone = Compat.SafeValue(rz) end
+    end
+
+    local myMapID, myParentMapID
+    if _G.C_Map and type(_G.C_Map.GetBestMapForUnit) == "function" then
+        local ok, m = pcall(_G.C_Map.GetBestMapForUnit, "player")
+        if ok then myMapID = Compat.SafeValue(m) end
+        if myMapID and type(_G.C_Map.GetMapInfo) == "function" then
+            local okI, info = pcall(_G.C_Map.GetMapInfo, myMapID)
+            if okI and type(info) == "table" then
+                myParentMapID = Compat.SafeValue(info.parentMapID)
+            end
+        end
+    end
+
+    local myPosMapID
+    if type(_G.UnitPosition) == "function" then
+        local ok, _, _, _, pm = pcall(_G.UnitPosition, "player")
+        if ok then myPosMapID = Compat.SafeValue(pm) end
+    end
+
+    return {
+        inInstance = true,
+        instType = instType,
+        instName = instName,
+        instID = instID,
+        realZone = realZone,
+        myMapID = myMapID,
+        myParentMapID = myParentMapID,
+        myPosMapID = myPosMapID,
+    }
+end
+
+local function IsMemberInCurrentInstance(m, ctx)
+    if not m then return false end
+    if m.isMock or not ctx or not ctx.inInstance then return true end
+    if m.unit and type(_G.UnitIsUnit) == "function" and _G.UnitIsUnit(m.unit, "player") then
+        return true
+    end
+    if m.online == false then return false end
+    if m.unit and type(_G.UnitIsConnected) == "function" and not _G.UnitIsConnected(m.unit) then
+        return false
+    end
+    if m.unit and type(_G.UnitIsVisible) == "function" and _G.UnitIsVisible(m.unit) then
+        return true
+    end
+
+    if IsInRaid() and m.raidIndex and type(_G.GetRaidRosterInfo) == "function" then
+        local ok, _, _, _, _, _, _, zone = pcall(_G.GetRaidRosterInfo, m.raidIndex)
+        zone = ok and Compat.SafeValue(zone) or nil
+        if type(zone) == "string" and zone ~= "" then
+            if (ctx.instName and ctx.instName ~= "" and zone == ctx.instName)
+                or (ctx.realZone and ctx.realZone ~= "" and zone == ctx.realZone) then
+                return true
+            end
+            return false
+        end
+    end
+
+    if m.unit and _G.C_Map and type(_G.C_Map.GetBestMapForUnit) == "function" then
+        local ok, uMap = pcall(_G.C_Map.GetBestMapForUnit, m.unit)
+        uMap = ok and Compat.SafeValue(uMap) or nil
+        if uMap and ctx.myMapID then
+            if uMap == ctx.myMapID then return true end
+            if type(_G.C_Map.GetMapInfo) == "function" then
+                local okI, info = pcall(_G.C_Map.GetMapInfo, uMap)
+                local uParent = okI and type(info) == "table" and Compat.SafeValue(info.parentMapID) or nil
+                if uParent and uParent > 0 and ctx.myParentMapID and ctx.myParentMapID > 0 and uParent == ctx.myParentMapID then
+                    return true
+                end
+            end
+            return false
+        elseif ctx.myMapID and not uMap then
+            return false
+        end
+    end
+
+    if m.unit and ctx.myPosMapID and type(_G.UnitPosition) == "function" then
+        local ok, _, _, _, uPosMap = pcall(_G.UnitPosition, m.unit)
+        uPosMap = ok and Compat.SafeValue(uPosMap) or nil
+        if uPosMap then
+            return (uPosMap == ctx.myPosMapID)
+        end
+    end
+
+    return false
+end
+
 function RaidCheck:RunCheck(announce)
     local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
     cfg.announceItems = cfg.announceItems or { flask = true, food = true }
     local members = FRT.TalentScanner and FRT.TalentScanner:GetRaidMembers() or {}
     wipe(self.results)
 
+    local ordered = {}
     for i = 1, #members do
         local m = members[i]
-        local status
-        if m.isMock then
-            status = {
-                flask = (i % 3 ~= 0),
-                food = (i % 4 ~= 0),
-                buffs = {
-                    fort = (i % 5 ~= 0),
-                    mark = true,
-                    ai = IsManaClass(m.class) and (i % 6 ~= 1) or false,
-                    spirit = IsManaClass(m.class) and (i % 4 ~= 1) or false,
-                    kings = true,
-                    might_wis = (i % 6 ~= 0),
-                },
-            }
-        else
-            status = ScanUnitBuffs(m.unit)
-        end
-
-        local row = {
+        ordered[#ordered + 1] = {
             member = m,
             subgroup = tonumber(m.subgroup) or 1,
             raidIndex = m.raidIndex or i,
             orderIdx = i,
-            flask = status.flask,
-            food = status.food,
-            buffs = status.buffs,
-            hasMissing = false,
         }
-        row.hasMissing = ComputeRowHasMissing(row, cfg.announceItems)
-        self.results[#self.results + 1] = row
     end
-
-    table.sort(self.results, function(a, b)
+    table.sort(ordered, function(a, b)
         if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
         if a.raidIndex ~= b.raidIndex then return a.raidIndex < b.raidIndex end
         return a.orderIdx < b.orderIdx
     end)
+
     local groupSlots = {}
-    for i = 1, #self.results do
-        local r = self.results[i]
-        local g = r.subgroup
+    for i = 1, #ordered do
+        local o = ordered[i]
+        local g = o.subgroup
         groupSlots[g] = (groupSlots[g] or 0) + 1
-        r.slotInGroup = groupSlots[g]
-        r.posTag = g .. "-" .. r.slotInGroup
+        o.slotInGroup = groupSlots[g]
+        o.posTag = g .. "-" .. o.slotInGroup
+    end
+
+    local instCtx = GetCurrentInstanceContext()
+    self.skippedOutsideCount = 0
+
+    for i = 1, #ordered do
+        local o = ordered[i]
+        local m = o.member
+        if IsMemberInCurrentInstance(m, instCtx) then
+            local status
+            if m.isMock then
+                status = {
+                    flask = (o.orderIdx % 3 ~= 0),
+                    food = (o.orderIdx % 4 ~= 0),
+                    buffs = {
+                        fort = (o.orderIdx % 5 ~= 0),
+                        mark = true,
+                        ai = IsManaClass(m.class) and (o.orderIdx % 6 ~= 1) or false,
+                        spirit = IsManaClass(m.class) and (o.orderIdx % 4 ~= 1) or false,
+                        kings = true,
+                        might_wis = (o.orderIdx % 6 ~= 0),
+                    },
+                }
+            else
+                status = ScanUnitBuffs(m.unit)
+            end
+
+            local row = {
+                member = m,
+                subgroup = o.subgroup,
+                raidIndex = o.raidIndex,
+                orderIdx = o.orderIdx,
+                slotInGroup = o.slotInGroup,
+                posTag = o.posTag,
+                flask = status.flask,
+                food = status.food,
+                buffs = status.buffs,
+                hasMissing = false,
+            }
+            row.hasMissing = ComputeRowHasMissing(row, cfg.announceItems)
+            self.results[#self.results + 1] = row
+        else
+            self.skippedOutsideCount = self.skippedOutsideCount + 1
+        end
+    end
+
+    if self.fmtHint then
+        if self.skippedOutsideCount > 0 then
+            self.fmtHint:SetText(P(
+                "仅检当前副本（已忽略 " .. self.skippedOutsideCount .. " 名副本外/离线）",
+                "Instance only (" .. self.skippedOutsideCount .. " outside/offline skipped)"
+            ))
+        else
+            self.fmtHint:SetText(P(
+                "按 1-1 / 2-2 队伍顺序通报谁缺什么（副本内自动过滤副本外）",
+                "1-1 / 2-2 order (filters out-of-instance players)"
+            ))
+        end
     end
 
     if self.RenderRows then self:RenderRows() end
@@ -612,8 +766,9 @@ function RaidCheck:BuildUI(parent)
     local autoAnnLbl = W.CreateLabel(bar, FRT.L.RC_AUTO_ANNOUNCE, 11, Theme.COLORS.TEXT_DIM)
     autoAnnLbl:SetPoint("LEFT", autoAnnToggle, "RIGHT", 8, 0)
 
-    local fmtHint = W.CreateLabel(bar, P("按 1-1 / 2-2 队伍顺序通报谁缺什么", "Ordered 1-1 / 2-2 per-member format"), 10, Theme.COLORS.TEXT_MUTED)
+    local fmtHint = W.CreateLabel(bar, P("按 1-1 / 2-2 队伍顺序通报谁缺什么（副本内自动过滤副本外）", "1-1 / 2-2 order (filters out-of-instance players)"), 10, Theme.COLORS.TEXT_MUTED)
     fmtHint:SetPoint("TOPRIGHT", -12, -80)
+    self.fmtHint = fmtHint
 
     -- Table header
     local hdr = W.CreateCard(pStatus, nil, 26, { 0.055, 0.048, 0.042, 0.96 }, Theme.COLORS.BORDER)

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.5 (2026-12-21)
+
+### Added & Improved
+- **Current-Instance-Only Buff Check (`Modules/RaidCheck.lua`)**: Added `GetCurrentInstanceContext()` and `IsMemberInCurrentInstance()` so that when inside a raid or dungeon (`IsInInstance()`), the Raid Check table, Ready Check popup, and manual/auto buff announcements filter out offline players and members outside the current instance (matching `UnitIsVisible`, raid roster `zone`, `C_Map.GetBestMapForUnit`, and `UnitPosition`). Open-world and Mock Raid modes remain unfiltered.
+- **Preserved True Group-Slot Tags**: Computes `(subgroup, slotInGroup)` across the full raid before filtering so `1-3` stays `1-3` even when `1-2` is outside the instance; displays the skipped outside/offline count in the toolbar.
+- **Auto-Refresh on Zone Change**: Registered `ZONE_CHANGED_NEW_AREA` to debounce-refresh visible Raid Check status when zoning into or out of an instance.
+
 ## v0.2.4 (2026-12-21)
 
 ### Added
