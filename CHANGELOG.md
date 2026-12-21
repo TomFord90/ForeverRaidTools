@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.4 (2026-12-21)
+
+### Added
+- **Ready Check Auto-Announce (`Modules/RaidCheck.lua`, `Core/DB.lua`)**: Added an `autoAnnounceOnReadyCheck` toggle (default off to prevent accidental spam). When enabled, triggering `READY_CHECK` out of combat automatically scans and announces missing selected buffs/consumables to the chosen channel.
+- **Group-Slot (`1-1` / `2-2`) Ordered Display & Announce (`Modules/RaidCheck.lua`)**: Raid Check table, Ready Check popup, and chat announcements now sort strictly by `(subgroup, slotInGroup)` (e.g., `1-1`, `1-2`, `2-2`) and report missing items per member (e.g., `1-1 Name(Flask/Fort); 2-2 Name(Food/Int)`) packed into <= 225-byte lines.
+
+### Improved
+- **Real-Time Debounced Refresh (`Modules/RaidCheck.lua`, `Modules/BuffAssign.lua`)**: Automatically refreshes visible Raid Check & Ready Check popup status on `UNIT_AURA`, `GROUP_ROSTER_UPDATE`, `UNIT_CONNECTION`, and `PLAYER_REGEN_ENABLED`, and refreshes Buff Assign on roster/combat changes.
+
+### Fixed
+- **Shaman Totem Exclusivity & Spec Keys (`Modules/BuffAssign.lua`)**: Enforced element mutual exclusivity (`sha_air` / `sha_earth` / `sha_water`) so a single Shaman is no longer assigned multiple conflicting totems of the same element; prioritized mana/healer-heavy parties for Mana Spring Totem; fixed Balance Druid and Arcane Mage spec-key matching.
+
 ## v0.2.2 (2026-12-19)
 
 ### Added

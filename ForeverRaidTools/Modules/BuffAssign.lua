@@ -96,63 +96,69 @@ local GROUPS = {
     {
         key = "SHAMAN",
         class = "SHAMAN",
-        titleZH = "萨满祭司 (图腾分工)",
-        titleEN = "Shaman (Totem Duties)",
+        titleZH = "萨满祭司 (图腾分工 - 同系互斥)",
+        titleEN = "Shaman (Totems - Element Exclusive)",
         slots = {
             {
                 id = "sha_wf",
-                nameZH = "风怒图腾",
-                nameEN = "Windfury Totem",
+                nameZH = "风怒图腾 (全团风系)",
+                nameEN = "Windfury Totem (Raid Air)",
                 hintZH = "推荐: 增强萨",
                 hintEN = "Rec: Enh",
                 icon = "Interface\\Icons\\Spell_Nature_Windfury",
                 classes = { "SHAMAN" },
                 priority = { "SHAMAN_ENH", "SHAMAN_TANK", "SHAMAN_REST", "SHAMAN_ELE" },
-                canReuseIfShort = true,
+                exclusiveGroup = "sha_air",
+                canReuseIfShort = false,
             },
             {
                 id = "sha_goa",
-                nameZH = "风之优雅图腾",
-                nameEN = "Grace of Air Totem",
-                hintZH = "推荐: 奶萨/元素",
-                hintEN = "Rec: Resto/Ele",
+                nameZH = "风之优雅图腾 (全团风系)",
+                nameEN = "Grace of Air (Raid Air)",
+                hintZH = "推荐: 元素/奶萨",
+                hintEN = "Rec: Ele/Resto",
                 icon = "Interface\\Icons\\Spell_Nature_InvisibilityTotem",
                 classes = { "SHAMAN" },
-                priority = { "SHAMAN_REST", "SHAMAN_ELE", "SHAMAN_ENH", "SHAMAN_TANK" },
-                canReuseIfShort = true,
+                priority = { "SHAMAN_ELE", "SHAMAN_REST", "SHAMAN_ENH", "SHAMAN_TANK" },
+                exclusiveGroup = "sha_air",
+                canReuseIfShort = false,
             },
             {
                 id = "sha_soe",
-                nameZH = "大地之力图腾",
-                nameEN = "Strength of Earth",
+                nameZH = "大地之力图腾 (全团地系)",
+                nameEN = "Strength of Earth (Raid Earth)",
                 hintZH = "推荐: 增强/萨满T",
                 hintEN = "Rec: Enh/Tank",
                 icon = "Interface\\Icons\\Spell_Nature_EarthBindTotem",
                 classes = { "SHAMAN" },
                 priority = { "SHAMAN_ENH", "SHAMAN_TANK", "SHAMAN_ELE", "SHAMAN_REST" },
-                canReuseIfShort = true,
+                exclusiveGroup = "sha_earth",
+                canReuseIfShort = false,
             },
             {
                 id = "sha_tremor",
-                nameZH = "战栗图腾",
-                nameEN = "Tremor Totem",
+                nameZH = "战栗图腾 (小队地系防恐)",
+                nameEN = "Tremor Totem (Party Earth)",
                 hintZH = "推荐: 奶萨/萨满T",
                 hintEN = "Rec: Resto/Tank",
                 icon = "Interface\\Icons\\Spell_Nature_TremorTotem",
                 classes = { "SHAMAN" },
-                priority = { "SHAMAN_REST", "SHAMAN_TANK", "SHAMAN_ENH", "SHAMAN_ELE" },
-                canReuseIfShort = true,
+                priority = { "SHAMAN_REST", "SHAMAN_TANK", "SHAMAN_ELE", "SHAMAN_ENH" },
+                exclusiveGroup = "sha_earth",
+                canReuseIfShort = false,
             },
             {
                 id = "sha_mana",
-                nameZH = "法力之泉图腾",
-                nameEN = "Mana Spring Totem",
-                hintZH = "推荐: 奶萨",
-                hintEN = "Rec: Resto",
+                nameZH = "法力之泉图腾 (小队水系)",
+                nameEN = "Mana Spring (Party Water)",
+                hintZH = "推荐: 奶萨/元素(蓝量队优先)",
+                hintEN = "Rec: Resto/Ele (Mana Party)",
                 icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem",
                 classes = { "SHAMAN" },
                 priority = { "SHAMAN_REST", "SHAMAN_ELE", "SHAMAN_ENH", "SHAMAN_TANK" },
-                canReuseIfShort = true,
+                exclusiveGroup = "sha_water",
+                preferManaParty = true,
+                canReuseIfShort = false,
             },
         },
     },
@@ -211,7 +217,7 @@ local GROUPS = {
                 hintEN = "Rec: Resto",
                 icon = "Interface\\Icons\\Spell_Nature_Regeneration",
                 classes = { "DRUID" },
-                priority = { "DRUID_REST", "DRUID_BAL", "DRUID_CAT", "DRUID_BEAR" },
+                priority = { "DRUID_REST", "DRUID_BALANCE", "DRUID_CAT", "DRUID_BEAR" },
                 canReuseIfShort = true,
             },
             {
@@ -222,7 +228,7 @@ local GROUPS = {
                 hintEN = "Rec: Bal/Cat",
                 icon = "Interface\\Icons\\Spell_Nature_FaerieFire",
                 classes = { "DRUID" },
-                priority = { "DRUID_BAL", "DRUID_CAT", "DRUID_BEAR", "DRUID_REST" },
+                priority = { "DRUID_BALANCE", "DRUID_CAT", "DRUID_BEAR", "DRUID_REST" },
                 canReuseIfShort = true,
             },
         },
@@ -241,7 +247,7 @@ local GROUPS = {
                 hintEN = "Rec: Any Mage",
                 icon = "Interface\\Icons\\Spell_Holy_ArcaneIntellect",
                 classes = { "MAGE" },
-                priority = { "MAGE_ARC", "MAGE_FIRE", "MAGE_FROST" },
+                priority = { "MAGE_ARCANE", "MAGE_FIRE", "MAGE_FROST" },
                 canReuseIfShort = true,
             },
         },
@@ -304,18 +310,18 @@ local GROUPS = {
                 hintEN = "Rec: Fury/Arms",
                 icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
                 classes = { "WARRIOR" },
-                priority = { "WARRIOR_FURY", "WARRIOR_ARMS", "WARRIOR_PROT", "WARRIOR_FPROT" },
+                priority = { "WARRIOR_FURY", "WARRIOR_ARMS", "WARRIOR_PROT" },
                 canReuseIfShort = true,
             },
             {
                 id = "war_demo",
                 nameZH = "挫志怒吼",
                 nameEN = "Demoralizing Shout",
-                hintZH = "推荐: 防战/狂暴T",
-                hintEN = "Rec: Prot/FProt",
+                hintZH = "推荐: 防战",
+                hintEN = "Rec: Prot",
                 icon = "Interface\\Icons\\Ability_Warrior_WarCry",
                 classes = { "WARRIOR" },
-                priority = { "WARRIOR_PROT", "WARRIOR_FPROT", "WARRIOR_FURY", "WARRIOR_ARMS" },
+                priority = { "WARRIOR_PROT", "WARRIOR_FURY", "WARRIOR_ARMS" },
                 canReuseIfShort = true,
             },
             {
@@ -326,7 +332,7 @@ local GROUPS = {
                 hintEN = "Rec: Prot/Rogue",
                 icon = "Interface\\Icons\\Ability_Warrior_Sunder",
                 classes = { "WARRIOR", "ROGUE" },
-                priority = { "WARRIOR_PROT", "WARRIOR_FPROT", "ROGUE_COMBAT", "ROGUE_ASSA" },
+                priority = { "WARRIOR_PROT", "ROGUE_COMBAT", "ROGUE_ASSA" },
                 canReuseIfShort = true,
             },
         },
@@ -418,24 +424,45 @@ local function GetEligibleMembers(slot)
     return out
 end
 
-local function ScoreCandidate(entry, slot)
+local function ScoreCandidate(entry, slot, groupManaCounts)
     local score = 10
     if slot.priority and entry.specKey then
-        if slot.priority[1] == entry.specKey then
-            score = 100
-        elseif slot.priority[2] == entry.specKey then
-            score = 70
-        elseif slot.priority[3] == entry.specKey then
-            score = 40
+        for idx = 1, #slot.priority do
+            if slot.priority[idx] == entry.specKey then
+                score = math.max(20, 120 - (idx - 1) * 25)
+                break
+            end
         end
     end
     if slot.preferGroup and entry.member.subgroup == slot.preferGroup then
         score = score + 15
     end
+    if slot.preferManaParty and groupManaCounts then
+        local g = entry.member.subgroup or 1
+        if (groupManaCounts[g] or 0) >= 2 then
+            score = score + 25
+        end
+    end
     if entry.hasTalent then
         score = score + 5
     end
     return score
+end
+
+local function ComputeGroupManaCounts()
+    local counts = {}
+    local members = GetRaidMembers()
+    for i = 1, #members do
+        local m = members[i]
+        local g = m.subgroup or 1
+        local c = m.class
+        local sk = m.specKey
+        if c == "MAGE" or c == "WARLOCK" or c == "PRIEST" or c == "SHAMAN" or c == "PALADIN" or c == "HUNTER"
+            or (c == "DRUID" and (sk == "DRUID_REST" or sk == "DRUID_BALANCE")) then
+            counts[g] = (counts[g] or 0) + 1
+        end
+    end
+    return counts
 end
 
 local function FormatMemberLabel(m, specName)
@@ -456,8 +483,18 @@ function BuffAssign:Init()
             self:Refresh()
         end
     end
+    local function ScheduleRosterRefresh()
+        if self._rosterRefreshPending then return end
+        self._rosterRefreshPending = true
+        C_Timer.After(0.25, function()
+            self._rosterRefreshPending = false
+            OnDataChanged()
+        end)
+    end
     FRT:RegisterCallback("FRT_SPEC_UPDATED", OnDataChanged)
     FRT:RegisterCallback("FRT_ROSTER_CHANGED", OnDataChanged)
+    FRT:RegisterEvent("GROUP_ROSTER_UPDATE", ScheduleRosterRefresh)
+    FRT:RegisterEvent("PLAYER_REGEN_ENABLED", ScheduleRosterRefresh)
 end
 
 function BuffAssign:GetSlotById(id)
@@ -470,6 +507,7 @@ function BuffAssign:AutoAssign()
     local assignedCount = {} -- [norm] = number of slots assigned
     local newAssign = {}
     local filled = 0
+    local groupManaCounts = ComputeGroupManaCounts()
 
     for _, grp in ipairs(GROUPS) do
         for _, slot in ipairs(grp.slots) do
@@ -484,8 +522,15 @@ function BuffAssign:AutoAssign()
 
                 for _, entry in ipairs(candidates) do
                     local blocked = (exUsed and exUsed[entry.norm]) and true or false
+                    if not blocked and slot.preferManaParty then
+                        local g = entry.member.subgroup or 1
+                        local isMeleeShaman = (entry.specKey == "SHAMAN_ENH" or entry.specKey == "SHAMAN_TANK")
+                        if isMeleeShaman and (groupManaCounts[g] or 0) < 2 then
+                            blocked = true
+                        end
+                    end
                     if not blocked then
-                        local sc = ScoreCandidate(entry, slot)
+                        local sc = ScoreCandidate(entry, slot, groupManaCounts)
                         local cnt = assignedCount[entry.norm] or 0
                         -- Slight preference to spread non-exclusive duties evenly when score ties
                         if (sc > bestScore) or (sc == bestScore and cnt < bestCount) then
@@ -499,7 +544,7 @@ function BuffAssign:AutoAssign()
                 -- Fallback if exclusive pool exhausted and slot allows reuse
                 if not best and slot.canReuseIfShort then
                     for _, entry in ipairs(candidates) do
-                        local sc = ScoreCandidate(entry, slot)
+                        local sc = ScoreCandidate(entry, slot, groupManaCounts)
                         local cnt = assignedCount[entry.norm] or 0
                         if (sc > bestScore) or (sc == bestScore and cnt < bestCount) then
                             best = entry
@@ -796,6 +841,16 @@ function BuffAssign:BuildUI(parent)
                 else
                     for _, entry in ipairs(eligible) do
                         local label = FormatMemberLabel(entry.member, entry.specName)
+                        if slot.exclusiveGroup then
+                            for _, g2 in ipairs(GROUPS) do
+                                for _, s2 in ipairs(g2.slots) do
+                                    if s2.id ~= slot.id and s2.exclusiveGroup == slot.exclusiveGroup and cfg.assignments[s2.id] == entry.norm then
+                                        label = label .. " |cffeab308[" .. P("同系", "Same") .. "]|r"
+                                        break
+                                    end
+                                end
+                            end
+                        end
                         items[#items + 1] = {
                             text = label,
                             value = entry.norm,
@@ -808,6 +863,17 @@ function BuffAssign:BuildUI(parent)
                 if val == "__CLEAR__" then
                     cfg.assignments[slot.id] = nil
                 else
+                    if slot.exclusiveGroup then
+                        for _, g2 in ipairs(GROUPS) do
+                            for _, s2 in ipairs(g2.slots) do
+                                if s2.id ~= slot.id and s2.exclusiveGroup == slot.exclusiveGroup and cfg.assignments[s2.id] == val then
+                                    cfg.assignments[s2.id] = nil
+                                    local oldLabel = P(s2.nameZH, s2.nameEN):match("^(.-)%s*%(") or P(s2.nameZH, s2.nameEN)
+                                    Compat.Print(P("已自动解除该成员的同系冲突分配: " .. oldLabel, "Cleared conflicting same-element duty: " .. oldLabel))
+                                end
+                            end
+                        end
+                    end
                     cfg.assignments[slot.id] = val
                 end
                 self:Refresh()

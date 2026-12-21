@@ -72,6 +72,7 @@ local GLOBAL_DEFAULTS = {
     },
     raidCheck = {
         autoScanOnReadyCheck = true,
+        autoAnnounceOnReadyCheck = false,
         popupOnReadyCheck = true,
         popupOnlyMissing = true,
         onlyShowMissing = false,

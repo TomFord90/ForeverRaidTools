@@ -46,7 +46,7 @@ local BUFF_FAMILIES = {
 }
 
 local CHECK_ITEMS = {
-    { key = "flask", nameZH = "合剂/药剂", nameEN = "Flask/Elixir" },
+    { key = "flask", nameZH = "合剂/药剂", nameEN = "Flask/Elixir", annZH = "合剂", annEN = "Flask" },
     { key = "food",  nameZH = "食物",      nameEN = "Food" },
 }
 for _, fam in ipairs(BUFF_FAMILIES) do
@@ -134,8 +134,16 @@ function RaidCheck:Init()
         self.rcState.endTime = Compat.TimeNow() + (tonumber(timeLeft) or 35)
         self:CollectReadyStatuses(initiatorName)
 
-        if cfg.popupOnReadyCheck ~= false and Compat.IsLeaderOrAssist() and not Compat.InCombat() then
+        local wantPopup = (cfg.popupOnReadyCheck ~= false) and Compat.IsLeaderOrAssist() and not Compat.InCombat()
+        local wantAutoAnn = (cfg.autoAnnounceOnReadyCheck == true) and not Compat.InCombat()
+        if wantPopup then
             self:ShowReadyCheckPopup(false)
+            if wantAutoAnn then
+                self:AnnounceResults(true)
+            end
+        elseif wantAutoAnn then
+            self:RunCheck(false)
+            self:AnnounceResults(true)
         elseif cfg.autoScanOnReadyCheck ~= false and not Compat.InCombat() then
             if FRT.MainFrame and FRT.MainFrame.frame and FRT.MainFrame.frame:IsShown() and FRT.MainFrame.activeKey == "check" then
                 self:RunCheck(false)
@@ -163,15 +171,56 @@ function RaidCheck:Init()
     end)
 
     FRT:RegisterEvent("UNIT_AURA", function(_, unit)
-        if not (self.rcPopup and self.rcPopup:IsShown()) then return end
+        if not self:IsStatusVisible() then return end
         if unit and (unit == "player" or unit:match("^raid%d+$") or unit:match("^party%d+$")) then
-            self:SchedulePopupRefresh()
+            self:ScheduleLiveRefresh(0.35)
+        end
+    end)
+
+    FRT:RegisterEvent("GROUP_ROSTER_UPDATE", function()
+        if self:IsStatusVisible() then
+            self:ScheduleLiveRefresh(0.35)
+        end
+    end)
+
+    FRT:RegisterEvent("UNIT_CONNECTION", function(_, unit)
+        if self:IsStatusVisible() and unit and (unit:match("^raid%d+$") or unit:match("^party%d+$")) then
+            self:ScheduleLiveRefresh(0.35)
+        end
+    end)
+
+    FRT:RegisterEvent("PLAYER_REGEN_ENABLED", function()
+        if self:IsStatusVisible() then
+            self:ScheduleLiveRefresh(0.2)
+        end
+    end)
+
+    FRT:RegisterCallback("FRT_ROSTER_CHANGED", function()
+        if self:IsStatusVisible() then
+            self:ScheduleLiveRefresh(0.25)
         end
     end)
 
     FRT:RegisterEvent("PLAYER_REGEN_DISABLED", function()
         if self.rcPopup and self.rcPopup:IsShown() then
             self.rcPopup:Hide()
+        end
+    end)
+end
+
+function RaidCheck:IsStatusVisible()
+    local popupVis = (self.rcPopup and self.rcPopup:IsShown()) and true or false
+    local pageVis = (self.statusContainer and self.statusContainer:IsVisible()) and true or false
+    return popupVis or pageVis
+end
+
+function RaidCheck:ScheduleLiveRefresh(delay)
+    if self._liveRefreshPending then return end
+    self._liveRefreshPending = true
+    C_Timer.After(delay or 0.35, function()
+        self._liveRefreshPending = false
+        if self:IsStatusVisible() and not Compat.InCombat() then
+            self:RunCheck(false)
         end
     end)
 end
@@ -212,14 +261,7 @@ function RaidCheck:CollectReadyStatuses(initiatorName)
 end
 
 function RaidCheck:SchedulePopupRefresh()
-    if self._popupRefreshPending then return end
-    self._popupRefreshPending = true
-    C_Timer.After(0.4, function()
-        self._popupRefreshPending = false
-        if self.rcPopup and self.rcPopup:IsShown() and not Compat.InCombat() then
-            self:RunCheck(false)
-        end
-    end)
+    self:ScheduleLiveRefresh(0.35)
 end
 
 function RaidCheck:FormatSelectedItems(itemsMap)
@@ -259,6 +301,28 @@ local function ComputeRowHasMissing(res, itemsMap)
     return false
 end
 
+local function CollectMissingLabels(res, itemsMap)
+    local miss = {}
+    if type(itemsMap) ~= "table" then return miss end
+    for i = 1, #CHECK_ITEMS do
+        local it = CHECK_ITEMS[i]
+        if itemsMap[it.key] then
+            local shortLbl = P(it.annZH or it.nameZH, it.annEN or it.nameEN)
+            if it.key == "flask" then
+                if not res.flask then miss[#miss + 1] = shortLbl end
+            elseif it.key == "food" then
+                if not res.food then miss[#miss + 1] = shortLbl end
+            else
+                local applicable = (not it.manaOnly) or IsManaClass(res.member and res.member.class)
+                if applicable and not res.buffs[it.key] then
+                    miss[#miss + 1] = shortLbl
+                end
+            end
+        end
+    end
+    return miss
+end
+
 function RaidCheck:RunCheck(announce)
     local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
     cfg.announceItems = cfg.announceItems or { flask = true, food = true }
@@ -287,6 +351,9 @@ function RaidCheck:RunCheck(announce)
 
         local row = {
             member = m,
+            subgroup = tonumber(m.subgroup) or 1,
+            raidIndex = m.raidIndex or i,
+            orderIdx = i,
             flask = status.flask,
             food = status.food,
             buffs = status.buffs,
@@ -296,17 +363,31 @@ function RaidCheck:RunCheck(announce)
         self.results[#self.results + 1] = row
     end
 
+    table.sort(self.results, function(a, b)
+        if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
+        if a.raidIndex ~= b.raidIndex then return a.raidIndex < b.raidIndex end
+        return a.orderIdx < b.orderIdx
+    end)
+    local groupSlots = {}
+    for i = 1, #self.results do
+        local r = self.results[i]
+        local g = r.subgroup
+        groupSlots[g] = (groupSlots[g] or 0) + 1
+        r.slotInGroup = groupSlots[g]
+        r.posTag = g .. "-" .. r.slotInGroup
+    end
+
     if self.RenderRows then self:RenderRows() end
     if self.rcPopup and self.rcPopup:IsShown() and self.RefreshReadyCheckPopup then
         self:RefreshReadyCheckPopup()
     end
 
     if announce then
-        self:AnnounceResults()
+        self:AnnounceResults(false)
     end
 end
 
-function RaidCheck:AnnounceResults()
+function RaidCheck:AnnounceResults(silentOnEmpty)
     local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}
     local itemsMap = cfg.announceItems or {}
     local hasAnySelected = false
@@ -314,39 +395,43 @@ function RaidCheck:AnnounceResults()
         if itemsMap[it.key] then hasAnySelected = true; break end
     end
     if not hasAnySelected then
-        Compat.Print(P("请先在「通报内容」中勾选至少一项要通报的 Buff/药剂/食物。", "Please select at least one item to announce."))
+        if not silentOnEmpty then
+            Compat.Print(P("请先在「通报内容」中勾选至少一项要通报的 Buff/药剂/食物。", "Please select at least one item to announce."))
+        end
         return
     end
 
-    local lines = {}
-    local prefix = FRT.L.RC_ANN_PREFIX
-    for _, it in ipairs(CHECK_ITEMS) do
-        if itemsMap[it.key] then
-            local missing = {}
-            for i = 1, #self.results do
-                local res = self.results[i]
-                if it.key == "flask" then
-                    if not res.flask then missing[#missing + 1] = res.member.shortName end
-                elseif it.key == "food" then
-                    if not res.food then missing[#missing + 1] = res.member.shortName end
-                else
-                    local applicable = (not it.manaOnly) or IsManaClass(res.member.class)
-                    if applicable and not res.buffs[it.key] then
-                        missing[#missing + 1] = res.member.shortName
-                    end
-                end
-            end
-            if #missing > 0 then
-                local label = P("缺" .. it.nameZH, "Missing " .. it.nameEN) .. "(" .. #missing .. "): "
-                local chunked = Compat.ChunkNames(prefix .. label, missing, 225)
-                for ci = 1, #chunked do
-                    lines[#lines + 1] = chunked[ci]
-                end
-            end
+    local entries = {}
+    for i = 1, #self.results do
+        local res = self.results[i]
+        local miss = CollectMissingLabels(res, itemsMap)
+        if #miss > 0 then
+            local m = res.member
+            local nameStr = (m and (m.shortName or Compat.ShortName(m.name or ""))) or "?"
+            local tag = res.posTag or ((res.subgroup or 1) .. "-" .. (res.slotInGroup or 1))
+            entries[#entries + 1] = P(
+                tag .. " " .. nameStr .. "(缺" .. table.concat(miss, "/") .. ")",
+                tag .. " " .. nameStr .. "(" .. table.concat(miss, "/") .. ")"
+            )
         end
     end
 
-    if #lines == 0 then
+    local prefix = FRT.L.RC_ANN_PREFIX
+    local lines = {}
+    local cur = prefix
+    for i = 1, #entries do
+        local e = entries[i]
+        local sep = (cur == prefix) and "" or "; "
+        if #cur + #sep + #e > 225 and cur ~= prefix then
+            lines[#lines + 1] = cur
+            cur = prefix .. e
+        else
+            cur = cur .. sep .. e
+        end
+    end
+    if #entries > 0 then
+        lines[#lines + 1] = cur
+    else
         lines[1] = prefix .. P("已勾选项目全员已齐！", "All selected buffs are covered!")
     end
 
@@ -361,6 +446,7 @@ function RaidCheck:BuildUI(parent)
     local pStatus = CreateFrame("Frame", nil, parent)
     pStatus:SetPoint("TOPLEFT", 0, -40)
     pStatus:SetPoint("BOTTOMRIGHT", 0, 0)
+    self.statusContainer = pStatus
 
     local pAssign = CreateFrame("Frame", nil, parent)
     pAssign:SetPoint("TOPLEFT", 0, -40)
@@ -397,7 +483,7 @@ function RaidCheck:BuildUI(parent)
         FRT.BuffAssign:BuildUI(pAssign)
     end
 
-    local bar = W.CreateCard(pStatus, nil, 78, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
+    local bar = W.CreateCard(pStatus, nil, 104, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
     bar:SetPoint("TOPLEFT", 16, -8)
     bar:SetPoint("TOPRIGHT", -16, -8)
 
@@ -506,7 +592,7 @@ function RaidCheck:BuildUI(parent)
         itemsDrop:SetText(self:FormatSelectedItems(cfg.announceItems))
         RefreshMissingFlags()
     end, "default")
-    presetConsBtn:SetPoint("BOTTOMRIGHT", -10, 10)
+    presetConsBtn:SetPoint("TOPRIGHT", -10, -43)
 
     local presetAllBtn = W.CreateButton(bar, P("全选", "All"), 54, 24, function()
         for i = 1, #CHECK_ITEMS do
@@ -517,10 +603,22 @@ function RaidCheck:BuildUI(parent)
     end, "default")
     presetAllBtn:SetPoint("RIGHT", presetConsBtn, "LEFT", -6, 0)
 
+    -- Row 3: Auto-announce on Ready Check + format hint
+    local autoAnnToggle = W.CreateToggle(bar, cfg.autoAnnounceOnReadyCheck == true, function(v)
+        cfg.autoAnnounceOnReadyCheck = v
+    end)
+    autoAnnToggle:SetPoint("TOPLEFT", 12, -76)
+
+    local autoAnnLbl = W.CreateLabel(bar, FRT.L.RC_AUTO_ANNOUNCE, 11, Theme.COLORS.TEXT_DIM)
+    autoAnnLbl:SetPoint("LEFT", autoAnnToggle, "RIGHT", 8, 0)
+
+    local fmtHint = W.CreateLabel(bar, P("按 1-1 / 2-2 队伍顺序通报谁缺什么", "Ordered 1-1 / 2-2 per-member format"), 10, Theme.COLORS.TEXT_MUTED)
+    fmtHint:SetPoint("TOPRIGHT", -12, -80)
+
     -- Table header
     local hdr = W.CreateCard(pStatus, nil, 26, { 0.055, 0.048, 0.042, 0.96 }, Theme.COLORS.BORDER)
-    hdr:SetPoint("TOPLEFT", 16, -94)
-    hdr:SetPoint("TOPRIGHT", -16, -94)
+    hdr:SetPoint("TOPLEFT", 16, -120)
+    hdr:SetPoint("TOPRIGHT", -16, -120)
 
     local hName = W.CreateLabel(hdr, FRT.L.RC_COL_MEMBER, 11, Theme.COLORS.TEXT_MUTED)
     hName:SetPoint("LEFT", 12, 0)
@@ -536,7 +634,7 @@ function RaidCheck:BuildUI(parent)
     end
 
     local listCard = W.CreateCard(pStatus, nil, nil, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
-    listCard:SetPoint("TOPLEFT", 16, -122)
+    listCard:SetPoint("TOPLEFT", 16, -148)
     listCard:SetPoint("BOTTOMRIGHT", -16, 14)
 
     local sf = W.CreateScrollFrame(listCard)
@@ -575,7 +673,7 @@ function RaidCheck:BuildUI(parent)
                 Theme:SetBackdrop(r, (count % 2 == 1) and Theme.COLORS.BG_ROW_ODD or Theme.COLORS.BG_ROW_EVEN, { 1, 1, 1, 0.03 }, 1)
 
                 local m = res.member
-                local grpTag = P(m.subgroup .. "队", "G" .. m.subgroup)
+                local grpTag = res.posTag or ((m.subgroup or 1) .. "-" .. (res.slotInGroup or 1))
                 r.nameLbl:SetText(Compat.ColorText(m.shortName, m.class) .. " |cff888888(" .. grpTag .. ")|r")
                 r.flaskLbl:SetText(res.flask and Compat.ICON_OK or Compat.ICON_MISS)
                 r.foodLbl:SetText(res.food and Compat.ICON_OK or Compat.ICON_MISS)
@@ -862,9 +960,12 @@ function RaidCheck:RefreshReadyCheckPopup()
 
     table.sort(entries, function(a, b)
         if a.priority ~= b.priority then return a.priority > b.priority end
-        local ga = a.res.member.subgroup or 99
-        local gb = b.res.member.subgroup or 99
+        local ga = a.res.subgroup or a.res.member.subgroup or 99
+        local gb = b.res.subgroup or b.res.member.subgroup or 99
         if ga ~= gb then return ga < gb end
+        local sa = a.res.slotInGroup or 99
+        local sb = b.res.slotInGroup or 99
+        if sa ~= sb then return sa < sb end
         return (a.res.member.shortName or "") < (b.res.member.shortName or "")
     end)
 
@@ -921,7 +1022,7 @@ function RaidCheck:RefreshReadyCheckPopup()
             r.stLbl:SetText(Compat.ICON_WARN)
         end
 
-        local grpTag = P(m.subgroup .. "队", "G" .. m.subgroup)
+        local grpTag = res.posTag or ((m.subgroup or 1) .. "-" .. (res.slotInGroup or 1))
         r.nameLbl:SetText(Compat.ColorText(m.shortName, m.class) .. " |cff888888(" .. grpTag .. ")|r")
         r.flaskLbl:SetText(res.flask and Compat.ICON_OK or Compat.ICON_MISS)
         r.foodLbl:SetText(res.food and Compat.ICON_OK or Compat.ICON_MISS)
