@@ -6,13 +6,13 @@
 
 **Spec-aware raid roster templates, auto-sorting, and raid utility suite built for World of Warcraft: Forever.**
 
-[![Version](https://img.shields.io/badge/version-0.2.5-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.6-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-installation)
-[![Checks](https://img.shields.io/badge/offline%20checks-27%2F27%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
+[![Checks](https://img.shields.io/badge/offline%20checks-28%2F28%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**Version 0.2.5** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
+**Version 0.2.6** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
 
 ---
 

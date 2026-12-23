@@ -50,7 +50,6 @@ function SettingsUI:Build(parent)
     local reloadBtn = W.CreateButton(langHolder, FRT.L.RELOAD_UI, 90, 26, function()
         if type(_G.ReloadUI) == "function" then _G.ReloadUI() end
     end, "accent")
-    reloadBtn:SetPoint("RIGHT", 0, 0)
     reloadBtn:Hide()
 
     local function GetLangLabel(code)
@@ -76,7 +75,8 @@ function SettingsUI:Build(parent)
             Compat.Print(FRT.L.SET_LANG_CHANGED)
         end
     end, GetLangLabel(gcfg.locale))
-    langDrop:SetPoint("LEFT", 0, 0)
+    langDrop:SetPoint("RIGHT", 0, 0)
+    reloadBtn:SetPoint("RIGHT", langDrop, "LEFT", -8, 0)
 
     AddRow(
         FRT.L.SET_LANG_TITLE,

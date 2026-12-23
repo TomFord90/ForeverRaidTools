@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.6 (2026-12-23)
+
+### Added
+- **In-Game Fight Log Analyzer (`Modules/FightLog.lua`, `/frt fight`)**: Added a dedicated sidebar page powered by post-combat `C_DamageMeter` and `C_DeathRecap` APIs. Automatically archives fights out of combat (default max 25 fights) with manual capture and demo preview support. Covers 8 metrics (Damage Done, Healing Done, Damage Taken, Avoidable Damage, Enemy Focus, Interrupts, Dispels, Deaths), per-player spell & target focus breakdown, chronological death recap timeline with fatal/overkill highlights, one-click chat announcements, and scrollable text export.
+
+### Improved
+- **Grouped Attendance Browser (`Modules/Logs.lua`)**: Revamped Attendance & Logs to group snapshots by Date + Zone (e.g. `今天 · 海加尔峰`). Clicking a session shows all deduplicated participating member IDs with attendance ratios (`5/5`), plus a per-Boss filter dropdown and clean one-ID-per-line export.
+
+### Fixed
+- **Export Text Modal Overflow (`UI/Widgets.lua`, `Modules/Logs.lua`)**: Replaced the bare multiline `EditBox` with a reusable clipped `W.ShowScrollableTextModal` featuring mouse-wheel scrolling, auto-height sync, and one-click Select All.
+- **Settings Language Dropdown Alignment (`Modules/Settings.lua`)**: Right-aligned `langDrop` flush with `presetDrop` and anchored `reloadBtn` to its left.
+
 ## v0.2.5 (2026-12-21)
 
 ### Added & Improved

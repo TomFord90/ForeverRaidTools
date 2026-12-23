@@ -79,6 +79,7 @@ local STRINGS = {
         PAGE_MARKS = "标记条",
         PAGE_INVITE = "邀请与组队",
         PAGE_LOGS = "考勤与日志",
+        PAGE_FIGHTLOG = "战斗分析",
         PAGE_SETTINGS = "外观与配置",
 
         -- MainFrame
@@ -102,6 +103,7 @@ local STRINGS = {
         HELP_PULL = "  /frt pull [秒] - 发起开怪倒计时",
         HELP_INVITE = "  /frt invite - 邀请与组队",
         HELP_LOGS = "  /frt logs - 考勤与日志",
+        HELP_FIGHTLOG = "  /frt fight - 打开游戏内战斗分析器",
         HELP_UNLOCK = "  /frt unlock - 进入/退出浮窗解锁模式",
         HELP_SCAN = "  /frt scan - 强制重新扫描全团天赋专精",
         HELP_MOCK = "  /frt mock [10|20|40|shuffle|off] - 开启/打乱/退出模拟团队测试",
@@ -293,6 +295,7 @@ local STRINGS = {
         PAGE_MARKS = "Marks Bar",
         PAGE_INVITE = "Invite Tools",
         PAGE_LOGS = "Logs & Roster",
+        PAGE_FIGHTLOG = "Fight Log",
         PAGE_SETTINGS = "Appearance",
 
         -- MainFrame
@@ -316,6 +319,7 @@ local STRINGS = {
         HELP_PULL = "  /frt pull [sec] - Start pull countdown",
         HELP_INVITE = "  /frt invite - Invite tools",
         HELP_LOGS = "  /frt logs - Attendance & combat logs",
+        HELP_FIGHTLOG = "  /frt fight - Open in-game fight analyzer",
         HELP_UNLOCK = "  /frt unlock - Toggle HUD unlock mode",
         HELP_SCAN = "  /frt scan - Force rescan raid talent specs",
         HELP_MOCK = "  /frt mock [10|20|40|shuffle|off] - Offline mock raid test",

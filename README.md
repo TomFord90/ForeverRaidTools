@@ -6,13 +6,13 @@
 
 面向 **《魔兽世界：无限》(WoW Forever / Camelot `16001`)** 的团本阵容模板、天赋专精自动分队与团本实用工具套件。
 
-[![Version](https://img.shields.io/badge/version-0.2.5-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.6-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-安装方式)
-[![Checks](https://img.shields.io/badge/offline%20checks-27%2F27%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
+[![Checks](https://img.shields.io/badge/offline%20checks-28%2F28%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**v0.2.5** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
+**v0.2.6** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
 
 ---
 

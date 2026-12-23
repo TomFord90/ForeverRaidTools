@@ -684,6 +684,98 @@ function W.CreateModal(title, width, height)
     return backdrop
 end
 
+-- Reusable clipped scrollable text modal (prevents multiline EditBox overflow)
+local scrollableTextModal
+function W.ShowScrollableTextModal(title, text, subtitle)
+    local isZH = (not FRT.Locale) or FRT.Locale:IsChinese()
+    if not scrollableTextModal then
+        local m = W.CreateModal(title or (isZH and "导出文本" or "Export Text"), 600, 400)
+        local subLbl = W.CreateLabel(m.body, "", 10, Theme.COLORS.TEXT_DIM, "LEFT")
+        subLbl:SetPoint("TOPLEFT", 0, -2)
+        subLbl:SetPoint("TOPRIGHT", 0, -2)
+        m.subLbl = subLbl
+
+        local wrap = W.CreateCard(m.body, nil, nil, { 0.035, 0.032, 0.028, 0.96 }, Theme.COLORS.BORDER)
+        wrap:SetPoint("TOPLEFT", 0, -22)
+        wrap:SetPoint("BOTTOMRIGHT", 0, 36)
+        m.wrap = wrap
+
+        local sf = W.CreateScrollFrame(wrap)
+        sf:SetPoint("TOPLEFT", 6, -6)
+        sf:SetPoint("BOTTOMRIGHT", -6, 6)
+        m.sf = sf
+
+        local eb = CreateFrame("EditBox", nil, sf.content)
+        eb:SetPoint("TOPLEFT", 4, -4)
+        eb:SetWidth(540)
+        eb:SetMultiLine(true)
+        eb:SetAutoFocus(false)
+        eb:SetMaxLetters(0)
+        eb:EnableMouseWheel(true)
+        Theme:SetFont(eb, 11)
+        eb:SetTextColor(0.92, 0.93, 0.95, 1)
+        eb:SetScript("OnEscapePressed", function() m:Hide() end)
+        eb:SetScript("OnMouseWheel", function(_, delta)
+            local cur = sf:GetVerticalScroll() or 0
+            local maxS = sf:GetVerticalScrollRange() or 0
+            local nxt = math.max(0, math.min(maxS, cur - delta * 42))
+            sf:SetVerticalScroll(nxt)
+        end)
+
+        local function SyncHeight()
+            local minH = math.max(60, (sf:GetHeight() or 240) - 8)
+            local eh = eb:GetHeight() or 0
+            sf.content:SetHeight(math.max(minH, eh + 24))
+            sf:UpdateThumb()
+        end
+        eb:SetScript("OnTextChanged", SyncHeight)
+        sf:HookScript("OnSizeChanged", function(_, w)
+            eb:SetWidth(math.max(200, w - 18))
+            SyncHeight()
+        end)
+        m.eb = eb
+        m.syncHeight = SyncHeight
+
+        local selAllBtn = W.CreateButton(m.body, isZH and "全选 (Ctrl+C)" or "Select All", 110, 26, function()
+            eb:SetFocus()
+            eb:HighlightText()
+        end, "default")
+        selAllBtn:SetPoint("BOTTOMLEFT", 0, 0)
+
+        local closeBtn = W.CreateButton(m.body, isZH and "关闭" or "Close", 76, 26, function() m:Hide() end, "accent")
+        closeBtn:SetPoint("BOTTOMRIGHT", 0, 0)
+
+        scrollableTextModal = m
+    end
+
+    local m = scrollableTextModal
+    m:SetTitle(title or (isZH and "导出文本" or "Export Text"))
+    if subtitle and subtitle ~= "" then
+        m.subLbl:SetText(subtitle)
+        m.subLbl:Show()
+        m.wrap:ClearAllPoints()
+        m.wrap:SetPoint("TOPLEFT", 0, -22)
+        m.wrap:SetPoint("BOTTOMRIGHT", 0, 36)
+    else
+        m.subLbl:SetText("")
+        m.subLbl:Hide()
+        m.wrap:ClearAllPoints()
+        m.wrap:SetPoint("TOPLEFT", 0, -4)
+        m.wrap:SetPoint("BOTTOMRIGHT", 0, 36)
+    end
+    m.eb:SetText(tostring(text or ""))
+    m.sf:SetVerticalScroll(0)
+    m:Show()
+    C_Timer.After(0, function()
+        local w = m.sf:GetWidth() or 550
+        m.eb:SetWidth(math.max(200, w - 18))
+        m.syncHeight()
+        m.eb:SetFocus()
+        m.eb:HighlightText()
+    end)
+    return m
+end
+
 -- Slot Picker popover for Roster slots (Spec / Class / Role / Player / Clear)
 local slotPickerFrame
 function W.ShowSlotPicker(anchor, currentSlot, onPick)

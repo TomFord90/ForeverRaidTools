@@ -132,6 +132,12 @@ local GLOBAL_DEFAULTS = {
         recordOnPull = true,
         history = {},
     },
+    fightLog = {
+        autoCapture = true,
+        maxFights = 25,
+        announceChannel = "AUTO",
+        fights = {},
+    },
 }
 
 local CHAR_DEFAULTS = {

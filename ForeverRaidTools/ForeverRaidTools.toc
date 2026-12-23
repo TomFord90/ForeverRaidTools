@@ -5,7 +5,7 @@
 ## Notes: Raid roster templates, talent-based auto-sorting, and raid utility suite for World of Warcraft: Forever.
 ## Notes-zhCN: 面向《魔兽世界：无限》的团本阵容模板与天赋专精自动分队工具。
 ## Author: 90
-## Version: 0.2.5
+## Version: 0.2.6
 ## SavedVariables: ForeverRaidToolsDB
 ## SavedVariablesPerCharacter: ForeverRaidToolsCharDB
 ## OptionalDeps: EllesmereUI
@@ -41,6 +41,7 @@ Modules/BuffAssign.lua
 Modules/RaidCheck.lua
 Modules/MarksBar.lua
 Modules/InviteTool.lua
+Modules/FightLog.lua
 Modules/Logs.lua
 
 Modules/Settings.lua
