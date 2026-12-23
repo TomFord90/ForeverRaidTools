@@ -1,0 +1,655 @@
+local _, FRT = ...
+
+local AH = {}
+FRT.ConsumablesAH = AH
+
+local Compat = FRT.Compat
+
+AH.isAHOpen = false
+AH.liveBooks = {}      -- [itemID] = { levels = { { price, qty }, ... }, available, minUnit, maxUnit, updatedAt }
+AH.scanning = false
+AH.scanQueue = {}
+AH.scanIndex = 0
+AH.scanWatchdog = nil
+AH.pendingPurchase = nil
+AH.purchaseWatchdog = nil
+
+local function P(zh, en)
+    if FRT.Locale and not FRT.Locale:IsChinese() then return en end
+    return zh
+end
+
+local COMMODITY_SORTS = {
+    { sortOrder = 0, reverseSort = false }, -- Price ascending
+}
+
+function AH:Init()
+    FRT:RegisterEvent("AUCTION_HOUSE_SHOW", function()
+        self.isAHOpen = true
+        FRT:FireCallback("FRT_PREP_AH_CHANGED", true)
+    end)
+
+    FRT:RegisterEvent("AUCTION_HOUSE_CLOSED", function()
+        self.isAHOpen = false
+        self:CancelScan()
+        self:CancelPendingPurchase()
+        FRT:FireCallback("FRT_PREP_AH_CHANGED", false)
+    end)
+
+    FRT:RegisterEvent("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
+        if itemID then
+            self:CaptureCommodityBook(itemID)
+        end
+        if self.scanning and self.scanCurrentID and itemID == self.scanCurrentID then
+            self:AdvanceScan()
+        end
+    end)
+
+    FRT:RegisterEvent("COMMODITY_PRICE_UPDATED", function(_, newUnitPrice, newTotalPrice)
+        local p = self.pendingPurchase
+        if not p or p.state ~= "quoting" then return end
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        p.state = "quoted"
+        p.liveUnitPrice = tonumber(newUnitPrice) or 0
+        p.liveTotalPrice = tonumber(newTotalPrice) or 0
+        if p.onResult then
+            local cb = p.onResult
+            p.onResult = nil
+            cb(true, p)
+        end
+    end)
+
+    FRT:RegisterEvent("COMMODITY_PRICE_UNAVAILABLE", function()
+        local p = self.pendingPurchase
+        if not p then return end
+        local cb = p.onResult
+        self:CancelPendingPurchase()
+        if cb then cb(false, "PRICE_UNAVAILABLE") end
+    end)
+
+    FRT:RegisterEvent("COMMODITY_PURCHASE_SUCCEEDED", function()
+        local p = self.pendingPurchase
+        if not p or p.state ~= "buying" then return end
+        local itemID, qty = p.itemID, p.qty
+        self.pendingPurchase = nil
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        FRT:FireCallback("FRT_PREP_PURCHASE_DONE", true, itemID, qty)
+    end)
+
+    FRT:RegisterEvent("COMMODITY_PURCHASE_FAILED", function()
+        local p = self.pendingPurchase
+        if not p or p.state ~= "buying" then return end
+        local itemID, qty = p.itemID, p.qty
+        self.pendingPurchase = nil
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, itemID, qty, "PURCHASE_FAILED")
+    end)
+end
+
+function AH:IsAHOpen()
+    if self.isAHOpen then return true end
+    local f = _G.AuctionHouseFrame
+    if f and f.IsShown and f:IsShown() then
+        self.isAHOpen = true
+        return true
+    end
+    return false
+end
+
+function AH.FormatMoney(copper)
+    if copper == nil then
+        return "|cff666666-|r"
+    end
+    copper = math.floor(tonumber(copper) or 0)
+    if copper <= 0 then
+        return P("|cff6666660金|r", "|cff6666660g|r")
+    end
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    local parts = {}
+    if g > 0 then
+        parts[#parts + 1] = "|cffffd100" .. g .. (P("金", "g")) .. "|r"
+    end
+    if s > 0 or (g > 0 and c > 0) then
+        parts[#parts + 1] = "|cffc7c7cf" .. s .. (P("银", "s")) .. "|r"
+    end
+    if g == 0 and (c > 0 or #parts == 0) then
+        parts[#parts + 1] = "|cffeda55f" .. c .. (P("铜", "c")) .. "|r"
+    end
+    return table.concat(parts, "")
+end
+
+function AH.GetSourceLabel(source)
+    if source == "live" then return P("实时AH", "Live AH") end
+    if source == "cache" then return P("本地缓存", "Cached") end
+    if source == "auctionator" then return "Auctionator" end
+    if source == "df" then return "DF" end
+    if source == "tsm" then return "TSM" end
+    return P("无价格", "No Data")
+end
+
+function AH:CaptureCommodityBook(itemID)
+    if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.GetNumCommoditySearchResults) == "function") then
+        return nil
+    end
+    local okN, num = pcall(_G.C_AuctionHouse.GetNumCommoditySearchResults, itemID)
+    if not okN or type(num) ~= "number" or num <= 0 then
+        self.liveBooks[itemID] = {
+            levels = {},
+            available = 0,
+            minUnit = nil,
+            maxUnit = nil,
+            updatedAt = Compat.EpochNow(),
+        }
+        return self.liveBooks[itemID]
+    end
+
+    local levels = {}
+    local totalQty = 0
+    local minUnit, maxUnit
+    for idx = 1, num do
+        local okI, info = pcall(_G.C_AuctionHouse.GetCommoditySearchResultInfo, itemID, idx)
+        if okI and info and info.unitPrice and info.quantity and info.quantity > 0 then
+            local p = tonumber(info.unitPrice) or 0
+            local q = tonumber(info.quantity) or 0
+            levels[#levels + 1] = { p, q }
+            totalQty = totalQty + q
+            if not minUnit or p < minUnit then minUnit = p end
+            if not maxUnit or p > maxUnit then maxUnit = p end
+        end
+    end
+
+    local book = {
+        levels = levels,
+        available = totalQty,
+        minUnit = minUnit,
+        maxUnit = maxUnit,
+        updatedAt = Compat.EpochNow(),
+    }
+    self.liveBooks[itemID] = book
+
+    if minUnit and minUnit > 0 and FRT.DB and FRT.DB.global and FRT.DB.global.prep then
+        local cache = FRT.DB.global.prep.priceCache
+        if type(cache) ~= "table" then
+            cache = {}
+            FRT.DB.global.prep.priceCache = cache
+        end
+        cache[itemID] = {
+            unitPrice = minUnit,
+            updatedAt = book.updatedAt,
+            available = totalQty,
+        }
+        self:RecordPriceSample(itemID, minUnit)
+    end
+    return book
+end
+
+function AH:GetPriceHistoryTable()
+    local prep = FRT.DB and FRT.DB.global and FRT.DB.global.prep
+    if not prep then return nil end
+    if type(prep.priceHistory) ~= "table" then
+        prep.priceHistory = {}
+    end
+    return prep.priceHistory
+end
+
+-- Anti-poisoning EMA baseline: spiked prices (> baseline * (1 + spikeThresholdPct/100)) never overwrite baseline
+function AH:RecordPriceSample(itemID, unitPrice)
+    if not itemID or not unitPrice or unitPrice <= 0 then return nil end
+    local hist = self:GetPriceHistoryTable()
+    if not hist then return nil end
+
+    local now = Compat.EpochNow()
+    local prep = FRT.DB.global.prep
+    local spikePct = tonumber(prep and prep.spikeThresholdPct) or 30
+    local rec = hist[itemID]
+
+    if not rec or not rec.baseline or rec.baseline <= 0 then
+        hist[itemID] = {
+            baseline = math.floor(unitPrice),
+            minSeen = math.floor(unitPrice),
+            samples = 1,
+            updatedAt = now,
+        }
+        return hist[itemID]
+    end
+
+    if not rec.minSeen or unitPrice < rec.minSeen then
+        rec.minSeen = math.floor(unitPrice)
+    end
+
+    local limit = rec.baseline * (1 + spikePct / 100)
+    if unitPrice <= limit then
+        rec.baseline = math.floor(rec.baseline * 0.8 + unitPrice * 0.2 + 0.5)
+        rec.samples = (tonumber(rec.samples) or 0) + 1
+        rec.updatedAt = now
+    end
+    return rec
+end
+
+function AH:GetBaselineInfo(itemID)
+    if not itemID then return nil end
+    local hist = self:GetPriceHistoryTable()
+    local rec = hist and hist[itemID]
+    if rec and rec.baseline and rec.baseline > 0 then
+        return rec
+    end
+
+    -- Lazy seed from external addons if no baseline recorded yet
+    local seedPrice = nil
+    local at = _G.Auctionator
+    if type(at) == "table" and at.EasyAuctionCompat == nil
+        and type(at.API) == "table" and type(at.API.v1) == "table"
+        and type(at.API.v1.GetAuctionPriceByItemID) == "function" then
+        local ok, price = pcall(at.API.v1.GetAuctionPriceByItemID, "ForeverRaidTools", itemID)
+        if ok and type(price) == "number" and price > 0 then
+            seedPrice = price
+        end
+    end
+    if not seedPrice then
+        local df = _G.DF_NS
+        if type(df) == "table" and type(df.ProfAuctionScanner) == "table"
+            and type(df.ProfAuctionScanner.GetReferencePrice) == "function" then
+            local ok, price = pcall(df.ProfAuctionScanner.GetReferencePrice, itemID)
+            if ok and type(price) == "number" and price > 0 then
+                seedPrice = price
+            end
+        end
+    end
+    if seedPrice and seedPrice > 0 then
+        return self:RecordPriceSample(itemID, seedPrice)
+    end
+    return nil
+end
+
+function AH:ResetPriceHistory()
+    local prep = FRT.DB and FRT.DB.global and FRT.DB.global.prep
+    if prep then
+        prep.priceHistory = {}
+    end
+end
+
+function AH:GetPriceInfo(itemID, neededQty)
+    if not itemID then return nil end
+    local qty = (neededQty and neededQty > 0) and math.floor(neededQty) or 1
+
+    -- 1. Live AH orderbook (tiered calculation for exact missing quantity)
+    local book = self.liveBooks[itemID]
+    if book and book.updatedAt then
+        if #book.levels == 0 then
+            return {
+                unitPrice = nil,
+                totalCost = nil,
+                minUnit = nil,
+                maxUnit = nil,
+                available = 0,
+                source = "live",
+                updatedAt = book.updatedAt,
+            }
+        end
+        local left = qty
+        local total = 0
+        local bought = 0
+        local maxUsed = book.levels[1][1]
+        for i = 1, #book.levels do
+            if left <= 0 then break end
+            local price = book.levels[i][1]
+            local stack = book.levels[i][2]
+            local take = math.min(left, stack)
+            total = total + take * price
+            bought = bought + take
+            left = left - take
+            maxUsed = price
+        end
+        local weightedUnit = (bought > 0) and math.ceil(total / bought) or book.minUnit
+        return {
+            unitPrice = weightedUnit,
+            totalCost = (bought > 0) and total or nil,
+            minUnit = book.minUnit,
+            maxUnit = maxUsed,
+            available = book.available,
+            source = "live",
+            updatedAt = book.updatedAt,
+        }
+    end
+
+    -- 2. FRT local cache
+    local cache = FRT.DB and FRT.DB.global and FRT.DB.global.prep and FRT.DB.global.prep.priceCache
+    if cache and cache[itemID] and cache[itemID].unitPrice and cache[itemID].unitPrice > 0 then
+        local c = cache[itemID]
+        return {
+            unitPrice = c.unitPrice,
+            totalCost = c.unitPrice * qty,
+            minUnit = c.unitPrice,
+            maxUnit = c.unitPrice,
+            available = c.available,
+            source = "cache",
+            updatedAt = c.updatedAt,
+        }
+    end
+
+    -- 3. Auctionator API fallback
+    local at = _G.Auctionator
+    if type(at) == "table" and at.EasyAuctionCompat == nil
+        and type(at.API) == "table" and type(at.API.v1) == "table"
+        and type(at.API.v1.GetAuctionPriceByItemID) == "function" then
+        local ok, price = pcall(at.API.v1.GetAuctionPriceByItemID, "ForeverRaidTools", itemID)
+        if ok and type(price) == "number" and price > 0 then
+            local hist = self:GetPriceHistoryTable()
+            if hist and not hist[itemID] then self:RecordPriceSample(itemID, price) end
+            return {
+                unitPrice = price,
+                totalCost = price * qty,
+                minUnit = price,
+                maxUnit = price,
+                available = nil,
+                source = "auctionator",
+                updatedAt = nil,
+            }
+        end
+    end
+
+    -- 4. DungeonsForever scanner fallback
+    local df = _G.DF_NS
+    if type(df) == "table" and type(df.ProfAuctionScanner) == "table"
+        and type(df.ProfAuctionScanner.GetReferencePrice) == "function" then
+        local ok, price = pcall(df.ProfAuctionScanner.GetReferencePrice, itemID)
+        if ok and type(price) == "number" and price > 0 then
+            local hist = self:GetPriceHistoryTable()
+            if hist and not hist[itemID] then self:RecordPriceSample(itemID, price) end
+            return {
+                unitPrice = price,
+                totalCost = price * qty,
+                minUnit = price,
+                maxUnit = price,
+                available = nil,
+                source = "df",
+                updatedAt = nil,
+            }
+        end
+    end
+
+    -- 5. TSM fallback
+    if type(_G.TSM_API) == "table" and type(_G.TSM_API.GetCustomPriceValue) == "function" then
+        local ok, price = pcall(_G.TSM_API.GetCustomPriceValue, "dbminbuyout", "i:" .. tostring(itemID))
+        if ok and type(price) == "number" and price > 0 then
+            local hist = self:GetPriceHistoryTable()
+            if hist and not hist[itemID] then self:RecordPriceSample(itemID, price) end
+            return {
+                unitPrice = price,
+                totalCost = price * qty,
+                minUnit = price,
+                maxUnit = price,
+                available = nil,
+                source = "tsm",
+                updatedAt = nil,
+            }
+        end
+    end
+
+    return nil
+end
+
+function AH:CancelScan()
+    self.scanning = false
+    self.scanQueue = {}
+    self.scanIndex = 0
+    self.scanCurrentID = nil
+    if self.scanWatchdog then
+        self.scanWatchdog:Cancel()
+        self.scanWatchdog = nil
+    end
+    self.scanOnProgress = nil
+    self.scanOnDone = nil
+end
+
+function AH:ScanItems(itemIDs, onProgress, onDone)
+    if not self:IsAHOpen() then
+        if onDone then onDone(false, "NO_AH") end
+        return false
+    end
+    if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.SendSearchQuery) == "function") then
+        if onDone then onDone(false, "NO_API") end
+        return false
+    end
+
+    self:CancelScan()
+    local seen = {}
+    local queue = {}
+    for i = 1, #itemIDs do
+        local id = tonumber(itemIDs[i])
+        if id and id > 0 and not seen[id] then
+            seen[id] = true
+            queue[#queue + 1] = id
+        end
+    end
+    if #queue == 0 then
+        if onDone then onDone(true, 0) end
+        return true
+    end
+
+    self.scanning = true
+    self.scanQueue = queue
+    self.scanIndex = 0
+    self.scanOnProgress = onProgress
+    self.scanOnDone = onDone
+    self:SendNextScan()
+    return true
+end
+
+function AH:SendNextScan()
+    if not self.scanning then return end
+    if not self:IsAHOpen() then
+        local doneCb = self.scanOnDone
+        self:CancelScan()
+        if doneCb then doneCb(false, "NO_AH") end
+        return
+    end
+
+    self.scanIndex = self.scanIndex + 1
+    if self.scanIndex > #self.scanQueue then
+        local total = #self.scanQueue
+        local doneCb = self.scanOnDone
+        self:CancelScan()
+        if doneCb then doneCb(true, total) end
+        return
+    end
+
+    local id = self.scanQueue[self.scanIndex]
+    self.scanCurrentID = id
+    if self.scanOnProgress then
+        self.scanOnProgress(self.scanIndex, #self.scanQueue, id)
+    end
+
+    local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(id))
+        or { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+    local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, COMMODITY_SORTS, false)
+    if not ok then
+        self:AdvanceScan()
+        return
+    end
+
+    local expectedIdx = self.scanIndex
+    self.scanWatchdog = _G.C_Timer.NewTimer(3.5, function()
+        if self.scanning and self.scanIndex == expectedIdx then
+            self:AdvanceScan()
+        end
+    end)
+end
+
+function AH:AdvanceScan()
+    if not self.scanning then return end
+    if self.scanWatchdog then
+        self.scanWatchdog:Cancel()
+        self.scanWatchdog = nil
+    end
+    self.scanCurrentID = nil
+    _G.C_Timer.After(0.25, function()
+        if self.scanning then
+            self:SendNextScan()
+        end
+    end)
+end
+
+-- Safe hardware-event-compliant commodity purchase
+function AH:CancelPendingPurchase()
+    local had = (self.pendingPurchase ~= nil)
+    self.pendingPurchase = nil
+    if self.purchaseWatchdog then
+        self.purchaseWatchdog:Cancel()
+        self.purchaseWatchdog = nil
+    end
+    if had and _G.C_AuctionHouse and type(_G.C_AuctionHouse.CancelCommoditiesPurchase) == "function" then
+        pcall(_G.C_AuctionHouse.CancelCommoditiesPurchase)
+    end
+end
+
+function AH:StartQuote(itemID, qty, metaCtx, onResult)
+    if not self:IsAHOpen() then
+        if onResult then onResult(false, "NO_AH") end
+        return false
+    end
+    if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.StartCommoditiesPurchase) == "function") then
+        if onResult then onResult(false, "NO_API") end
+        return false
+    end
+    itemID = tonumber(itemID)
+    qty = math.floor(tonumber(qty) or 0)
+    if not itemID or itemID <= 0 or qty <= 0 then
+        if onResult then onResult(false, "BAD_ARGS") end
+        return false
+    end
+
+    self:CancelPendingPurchase()
+    local p = {
+        state = "quoting",
+        itemID = itemID,
+        qty = qty,
+        metaCtx = metaCtx or {},
+        onResult = onResult,
+    }
+    self.pendingPurchase = p
+
+    self.purchaseWatchdog = _G.C_Timer.NewTimer(6.0, function()
+        if self.pendingPurchase == p and p.state == "quoting" then
+            local cb = p.onResult
+            self:CancelPendingPurchase()
+            if cb then cb(false, "TIMEOUT") end
+        end
+    end)
+
+    local ok = pcall(_G.C_AuctionHouse.StartCommoditiesPurchase, itemID, qty)
+    if not ok then
+        local cb = p.onResult
+        self:CancelPendingPurchase()
+        if cb then cb(false, "START_FAILED") end
+        return false
+    end
+    return true
+end
+
+-- MUST only be invoked inside a real hardware click (OnClick)
+function AH:ConfirmPendingPurchase()
+    local p = self.pendingPurchase
+    if not p or p.state ~= "quoted" then return false end
+    if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.ConfirmCommoditiesPurchase) == "function") then
+        self:CancelPendingPurchase()
+        return false
+    end
+    p.state = "buying"
+    if self.purchaseWatchdog then
+        self.purchaseWatchdog:Cancel()
+        self.purchaseWatchdog = nil
+    end
+    self.purchaseWatchdog = _G.C_Timer.NewTimer(10.0, function()
+        if self.pendingPurchase == p and p.state == "buying" then
+            self.pendingPurchase = nil
+            self.purchaseWatchdog = nil
+            FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, p.itemID, p.qty, "BUY_TIMEOUT")
+        end
+    end)
+    local ok = pcall(_G.C_AuctionHouse.ConfirmCommoditiesPurchase, p.itemID, p.qty)
+    if not ok then
+        self:CancelPendingPurchase()
+        return false
+    end
+    return true
+end
+
+-- Export to Auctionator shopping list or scrollable text modal
+local function BuildSearchString(name, need)
+    local quoted = "\"" .. (name or "") .. "\""
+    local at = _G.Auctionator
+    if type(at) == "table" and type(at.API) == "table" and type(at.API.v1) == "table"
+        and type(at.API.v1.ConvertToSearchString) == "function" then
+        local term = { searchString = name, isExact = true }
+        if need and need > 0 then term.quantity = need end
+        local ok, s = pcall(at.API.v1.ConvertToSearchString, "ForeverRaidTools", term)
+        if ok and type(s) == "string" and s ~= "" then return s end
+    end
+    if need and need > 0 then
+        return table.concat({ quoted, "", "", "", "", "", "", "", "", "", "", "#", "", tostring(need) }, ";")
+    end
+    return quoted
+end
+
+function AH:ExportShoppingList(listName, entries)
+    if type(entries) ~= "table" or #entries == 0 then
+        Compat.Print(P("当前没有需要补齐的物品可导出。", "No missing items to export."))
+        return false
+    end
+    listName = listName or P("[FRT] 消耗品采购清单", "[FRT] Consumables List")
+
+    local at = _G.Auctionator
+    if type(at) == "table" and at.EasyAuctionCompat == nil
+        and type(at.API) == "table" and type(at.API.v1) == "table"
+        and type(at.API.v1.CreateShoppingList) == "function" then
+        local searchTerms = {}
+        for i = 1, #entries do
+            local e = entries[i]
+            if e and e.name and e.need and e.need > 0 then
+                searchTerms[#searchTerms + 1] = BuildSearchString(e.name, e.need)
+            end
+        end
+        if #searchTerms > 0 then
+            local ok = pcall(at.API.v1.CreateShoppingList, "ForeverRaidTools", listName, searchTerms)
+            if ok then
+                Compat.Print(P(
+                    "已导入 Auctionator 购物清单: " .. listName .. " (共 " .. #searchTerms .. " 种)",
+                    "Imported Auctionator shopping list: " .. listName .. " (" .. #searchTerms .. " items)"
+                ))
+                return true
+            end
+        end
+    end
+
+    -- Fallback: show both plain text and Auctionator import string in scrollable modal
+    local plain = { listName }
+    local imp = { listName }
+    for i = 1, #entries do
+        local e = entries[i]
+        if e and e.name and e.need and e.need > 0 then
+            plain[#plain + 1] = e.name .. " x" .. tostring(e.need)
+            imp[#imp + 1] = BuildSearchString(e.name, e.need)
+        end
+    end
+    local text = table.concat(plain, "\n") .. "\n\n--- Auctionator ---\n" .. table.concat(imp, "^")
+    if FRT.Widgets and FRT.Widgets.ShowScrollableTextModal then
+        FRT.Widgets.ShowScrollableTextModal(
+            P("导出消耗品购物清单", "Export Consumables Shopping List"),
+            text,
+            P("可复制上方文本，或粘贴分隔符行至 Auctionator 导入", "Copy the text above or import the Auctionator line")
+        )
+    end
+    return true
+end

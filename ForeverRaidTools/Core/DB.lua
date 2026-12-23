@@ -138,12 +138,42 @@ local GLOBAL_DEFAULTS = {
         announceChannel = "AUTO",
         fights = {},
     },
+    prep = {
+        priceCache = {},
+        priceHistory = {},
+        customTemplates = {},
+        spikeThresholdPct = 30,
+        highSpendGold = 200,
+        includeBombs = true,
+    },
+    lastSeenVersion = "",
+    showChangelogOnUpdate = true,
 }
 
 local CHAR_DEFAULTS = {
     lastTemplateId = "tpl_hyjal_general",
     lastTemplateSource = "builtin", -- builtin | custom
     lastRaidSize = 20,
+    prep = {
+        sourceKind = "auto", -- auto | spec | custom
+        specKey = nil,
+        customTemplateId = nil,
+        tier = "farm",       -- farm | prog
+        raid = "hyjal",      -- general | hyjal | deep | onyxia
+        ammoOverride = "auto", -- auto | arrow | bullet
+        flaskOverride = "auto", -- auto | none | <itemID>
+        oilOverride = "auto",   -- auto | none | <itemID>
+        missingBuffs = {
+            spirit = false,
+            intellect = false,
+            stamina = false,
+        },
+        buyMode = "fill",    -- fill (补齐缺口) | direct (直接买满计划数)
+        bankCache = {
+            items = {},      -- [itemID] = totalBankCount
+            updatedAt = 0,   -- epoch timestamp of last bank snapshot
+        },
+    },
 }
 
 function DB:Init()
@@ -292,4 +322,48 @@ end
 function DB:ClearManualSpecs()
     wipe(self.global.manualSpecs)
     FRT:FireCallback("FRT_SPEC_UPDATED", nil)
+end
+
+-- Consumables / Prep Custom Template CRUD
+function DB:GetPrepTemplates()
+    if type(self.global.prep) ~= "table" then self.global.prep = { priceCache = {}, customTemplates = {} } end
+    if type(self.global.prep.customTemplates) ~= "table" then self.global.prep.customTemplates = {} end
+    return self.global.prep.customTemplates
+end
+
+function DB:FindPrepTemplate(id)
+    local list = self:GetPrepTemplates()
+    for i = 1, #list do
+        if list[i].id == id then
+            return list[i], i
+        end
+    end
+    return nil, nil
+end
+
+function DB:SavePrepTemplate(tpl)
+    if type(tpl) ~= "table" then return nil end
+    local copy = Compat.DeepCopy(tpl)
+    copy.updatedAt = Compat.EpochNow()
+    if not copy.id or copy.id == "" then
+        copy.id = "prep_" .. tostring(copy.updatedAt) .. "_" .. tostring(math.random(1000, 9999))
+        copy.createdAt = copy.updatedAt
+    end
+    local list = self:GetPrepTemplates()
+    local existing, idx = self:FindPrepTemplate(copy.id)
+    if existing and idx then
+        copy.createdAt = existing.createdAt or copy.updatedAt
+        list[idx] = copy
+    else
+        copy.createdAt = copy.createdAt or copy.updatedAt
+        table.insert(list, 1, copy)
+    end
+    return copy
+end
+
+function DB:DeletePrepTemplate(id)
+    local _, idx = self:FindPrepTemplate(id)
+    if not idx then return false end
+    table.remove(self:GetPrepTemplates(), idx)
+    return true
 end

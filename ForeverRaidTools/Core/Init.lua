@@ -2,7 +2,7 @@ local addonName, FRT = ...
 
 _G.ForeverRaidTools = FRT
 FRT.name = addonName or "ForeverRaidTools"
-FRT.version = "0.2.6"
+FRT.version = "0.3.0"
 FRT.modules = FRT.modules or {}
 
 local Compat = FRT.Compat
@@ -135,6 +135,8 @@ local function HandleSlash(msg)
         if FRT.MainFrame then FRT.MainFrame:ShowPage("logs") end
     elseif cmd == "fight" or cmd == "fl" or cmd == "fightlog" then
         if FRT.MainFrame then FRT.MainFrame:ShowPage("fightlog") end
+    elseif cmd == "prep" or cmd == "consumables" or cmd == "ah" or cmd == "buy" then
+        if FRT.MainFrame then FRT.MainFrame:ShowPage("prep") end
     elseif cmd == "pull" then
         local sec = tonumber(rest) or (FRT.DB and FRT.DB.global and FRT.DB.global.marksBar and FRT.DB.global.marksBar.pullSeconds) or 10
         if _G.C_PartyInfo and type(_G.C_PartyInfo.DoCountdown) == "function" then
@@ -142,6 +144,8 @@ local function HandleSlash(msg)
         end
     elseif cmd == "setup" or cmd == "wizard" then
         if FRT.SetupWizard then FRT.SetupWizard:Show(true) end
+    elseif cmd == "changelog" or cmd == "whatsnew" or cmd == "cl" then
+        if FRT.ChangelogPopup then FRT.ChangelogPopup:Show() end
     elseif cmd == "help" then
         local L = FRT.L
         Compat.Print(L.HELP_HEADER)
@@ -156,11 +160,13 @@ local function HandleSlash(msg)
         Compat.Print(L.HELP_INVITE)
         Compat.Print(L.HELP_LOGS)
         if L.HELP_FIGHTLOG then Compat.Print(L.HELP_FIGHTLOG) end
+        if L.HELP_PREP then Compat.Print(L.HELP_PREP) end
         Compat.Print(L.HELP_UNLOCK)
         Compat.Print(L.HELP_SCAN)
         Compat.Print(L.HELP_MOCK)
         Compat.Print(L.HELP_APPLY)
         Compat.Print(L.HELP_SETUP)
+        if L.HELP_CHANGELOG then Compat.Print(L.HELP_CHANGELOG) end
     else
         if FRT.MainFrame then FRT.MainFrame:Toggle() end
     end
@@ -194,12 +200,16 @@ FRT:RegisterEvent("ADDON_LOADED", function(_, loadedName)
     if FRT.Note and FRT.Note.Init then FRT.Note:Init() end
     if FRT.BuffAssign and FRT.BuffAssign.Init then FRT.BuffAssign:Init() end
     if FRT.RaidCheck and FRT.RaidCheck.Init then FRT.RaidCheck:Init() end
+    if FRT.Consumables and FRT.Consumables.Init then FRT.Consumables:Init() end
+    if FRT.ConsumablesAH and FRT.ConsumablesAH.Init then FRT.ConsumablesAH:Init() end
+    if FRT.ConsumablesUI and FRT.ConsumablesUI.Init then FRT.ConsumablesUI:Init() end
     if FRT.MarksBar and FRT.MarksBar.Init then FRT.MarksBar:Init() end
     if FRT.InviteTool and FRT.InviteTool.Init then FRT.InviteTool:Init() end
     if FRT.FightLog and FRT.FightLog.Init then FRT.FightLog:Init() end
     if FRT.Logs and FRT.Logs.Init then FRT.Logs:Init() end
     if FRT.SettingsUI and FRT.SettingsUI.Init then FRT.SettingsUI:Init() end
     if FRT.SetupWizard and FRT.SetupWizard.Init then FRT.SetupWizard:Init() end
+    if FRT.ChangelogPopup and FRT.ChangelogPopup.Init then FRT.ChangelogPopup:Init() end
     if FRT.MinimapButton and FRT.MinimapButton.Init then FRT.MinimapButton:Init() end
     if FRT.BlizzardOptions and FRT.BlizzardOptions.Init then FRT.BlizzardOptions:Init() end
     FRT:FireCallback("FRT_READY")
@@ -215,10 +225,13 @@ FRT:RegisterEvent("PLAYER_LOGIN", function()
     Compat.Print(FRT.Locale:Format("MSG_LOADED", FRT.version))
 
     if FRT.DB and FRT.DB.global and not FRT.DB.global.setupCompleted and FRT.SetupWizard then
+        FRT.DB.global.lastSeenVersion = FRT.version
         C_Timer.After(1.5, function()
             if FRT.DB and FRT.DB.global and not FRT.DB.global.setupCompleted and not Compat.InCombat() then
                 FRT.SetupWizard:Show(false)
             end
         end)
+    elseif FRT.ChangelogPopup and FRT.ChangelogPopup.ScheduleAutoShow then
+        FRT.ChangelogPopup:ScheduleAutoShow()
     end
 end)

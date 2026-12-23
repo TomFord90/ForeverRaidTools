@@ -185,12 +185,26 @@ function SettingsUI:Build(parent)
         end, "accent"), 1
     )
     AddRow(
+        FRT.L.SET_CL_AUTO,
+        FRT.L.SET_CL_AUTO_SUB,
+        W.CreateToggle(c, gcfg.showChangelogOnUpdate ~= false, function(v)
+            gcfg.showChangelogOnUpdate = v
+        end), 2
+    )
+    AddRow(
+        FRT.L.SET_CL_VIEW,
+        FRT.L.SET_CL_VIEW_SUB,
+        W.CreateButton(c, FRT.L.SET_CL_VIEW_BTN, 102, 26, function()
+            if FRT.ChangelogPopup then FRT.ChangelogPopup:Show() end
+        end, "default"), 3
+    )
+    AddRow(
         FRT.L.SET_CLEAR_MANUAL,
         FRT.L.SET_CLEAR_MANUAL_SUB,
         W.CreateButton(c, FRT.L.SET_CLEAR_MANUAL_BTN, 102, 26, function()
             FRT.DB:ClearManualSpecs()
             Compat.Print(FRT.Locale:Pick("已清除所有手动专精锁定。", "Cleared all manual spec locks."))
-        end, "default"), 2
+        end, "default"), 4
     )
     AddRow(
         FRT.L.SET_RESET_UI,
@@ -198,7 +212,7 @@ function SettingsUI:Build(parent)
         W.CreateButton(c, FRT.L.SET_RESET_UI_BTN, 102, 26, function()
             FRT.DB:ResetThemeAndPositions()
             Compat.Print(FRT.Locale:Pick("已重置外观与浮窗位置。", "Reset theme and HUD frame positions."))
-        end, "danger"), 3
+        end, "danger"), 5
     )
 
     c:SetHeight(y + 20)

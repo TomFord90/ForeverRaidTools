@@ -21,6 +21,18 @@ local function IsManaClass(classToken)
 end
 
 -- Verified WoW Forever buff spell IDs (sourced from EllesmereUI_BuffPresets.lua)
+local MIGHT_IDS = {
+    [19740]=true,[19834]=true,[19835]=true,[19836]=true,[19837]=true,[19838]=true,[25291]=true,[25782]=true,[25916]=true,
+}
+
+local WISDOM_IDS = {
+    [19742]=true,[19850]=true,[19852]=true,[19853]=true,[19854]=true,[25290]=true,[25894]=true,[25918]=true,
+}
+
+local MIGHT_WIS_UNION = {}
+for id in pairs(MIGHT_IDS) do MIGHT_WIS_UNION[id] = true end
+for id in pairs(WISDOM_IDS) do MIGHT_WIS_UNION[id] = true end
+
 local BUFF_FAMILIES = {
     { key = "fort", nameZH = "耐力", nameEN = "Fort", labelZH = "真言术：韧", labelEN = "Power Word: Fortitude", ids = {
         [1243]=true,[1244]=true,[1245]=true,[2791]=true,[10937]=true,[10938]=true,
@@ -39,11 +51,62 @@ local BUFF_FAMILIES = {
     { key = "kings", nameZH = "王者", nameEN = "Kings", labelZH = "王者祝福", labelEN = "Blessing of Kings", ids = {
         [20217]=true,[25898]=true,[1213408]=true,
     }},
-    { key = "might_wis", nameZH = "力量/回蓝", nameEN = "Might/Wis", labelZH = "力量/智慧祝福(回蓝)", labelEN = "Might / Wisdom", ids = {
-        [19740]=true,[19834]=true,[19835]=true,[19836]=true,[19837]=true,[19838]=true,[25291]=true,[25782]=true,[25916]=true,
-        [19742]=true,[19850]=true,[19852]=true,[19853]=true,[19854]=true,[25290]=true,[25894]=true,[25918]=true,
-    }},
+    { key = "might_wis", nameZH = "力量/回蓝", nameEN = "Might/Wis", labelZH = "力量/智慧祝福(回蓝)", labelEN = "Might / Wisdom", ids = MIGHT_WIS_UNION },
 }
+
+local function GetExpectedPaladinBlessing(member, paladinCount)
+    if (paladinCount or 0) < 2 or not member then return "none" end
+    local cls = member.class
+    local spec = member.specKey
+
+    -- Hybrid physical + mana specs: Might at 2 Paladins, Both (Might + Wisdom) at 3+ Paladins
+    if cls == "HUNTER" or spec == "PALADIN_RET" or spec == "SHAMAN_ENH" or spec == "SHAMAN_TANK" or spec == "DRUID_CAT" then
+        return (paladinCount >= 3) and "both" or "might"
+    end
+    -- Pure physical specs: Might
+    if cls == "WARRIOR" or cls == "ROGUE" or spec == "DRUID_BEAR" then
+        return "might"
+    end
+    -- Pure casters / healers / Prot Paladin: Wisdom
+    if cls == "MAGE" or cls == "WARLOCK" or cls == "PRIEST"
+        or spec == "PALADIN_HOLY" or spec == "PALADIN_PROT"
+        or spec == "SHAMAN_ELE" or spec == "SHAMAN_REST"
+        or spec == "DRUID_BALANCE" or spec == "DRUID_REST" then
+        return "wisdom"
+    end
+    -- Unscanned hybrid fallback (Druid/Shaman/Paladin without spec data yet)
+    return "either"
+end
+
+local function EvaluateBuffFamily(fam, res, paladinCount)
+    local pCount = tonumber(paladinCount) or 0
+    if fam.key == "kings" then
+        if pCount < 1 then return "na" end
+        return (res.buffs.kings and "ok" or "miss"), "王者", "Kings"
+    elseif fam.key == "might_wis" then
+        local req = GetExpectedPaladinBlessing(res.member, pCount)
+        if req == "none" then return "na" end
+        local hasM = (res.hasMight == true)
+        local hasW = (res.hasWisdom == true)
+        if req == "might" then
+            return (hasM and "ok" or "miss"), "力量", "Might"
+        elseif req == "wisdom" then
+            return (hasW and "ok" or "miss"), "回蓝", "Wisdom"
+        elseif req == "either" then
+            return ((hasM or hasW) and "ok" or "miss"), "力量/回蓝", "Might/Wis"
+        elseif req == "both" then
+            if hasM and hasW then return "ok" end
+            if not hasM and not hasW then return "miss", "力量/回蓝", "Might/Wis" end
+            if not hasM then return "miss", "力量", "Might" end
+            return "miss", "回蓝", "Wisdom"
+        end
+        return "na"
+    end
+    if fam.manaOnly and not IsManaClass(res.member and res.member.class) then
+        return "na"
+    end
+    return (res.buffs[fam.key] and "ok" or "miss"), (fam.annZH or fam.nameZH), (fam.annEN or fam.nameEN)
+end
 
 local CHECK_ITEMS = {
     { key = "flask", nameZH = "合剂/药剂", nameEN = "Flask/Elixir", annZH = "合剂", annEN = "Flask" },
@@ -78,7 +141,7 @@ RaidCheck.popupRows = {}
 RaidCheck._popupRefreshPending = false
 
 local function ScanUnitBuffs(unit)
-    local found = { flask = false, food = false, buffs = {} }
+    local found = { flask = false, food = false, hasMight = false, hasWisdom = false, buffs = {} }
     if not unit or not UnitExists(unit) then return found end
     if not _G.C_UnitAuras or type(_G.C_UnitAuras.GetBuffDataByIndex) ~= "function" then return found end
 
@@ -90,6 +153,8 @@ local function ScanUnitBuffs(unit)
         if sid then
             if FLASK_IDS[sid] then found.flask = true end
             if FOOD_IDS[sid] then found.food = true end
+            if MIGHT_IDS[sid] then found.hasMight = true end
+            if WISDOM_IDS[sid] then found.hasWisdom = true end
             for _, fam in ipairs(BUFF_FAMILIES) do
                 if fam.ids[sid] then found.buffs[fam.key] = true end
             end
@@ -290,7 +355,7 @@ function RaidCheck:FormatSelectedItems(itemsMap)
     return picked[1] .. ", " .. picked[2] .. " +" .. (#picked - 2)
 end
 
-local function ComputeRowHasMissing(res, itemsMap)
+local function ComputeRowHasMissing(res, itemsMap, paladinCount)
     if type(itemsMap) ~= "table" then
         return (not res.flask) or (not res.food)
     end
@@ -298,8 +363,8 @@ local function ComputeRowHasMissing(res, itemsMap)
     if itemsMap.food and not res.food then return true end
     for _, fam in ipairs(BUFF_FAMILIES) do
         if itemsMap[fam.key] then
-            local applicable = (not fam.manaOnly) or IsManaClass(res.member and res.member.class)
-            if applicable and not res.buffs[fam.key] then
+            local state = EvaluateBuffFamily(fam, res, paladinCount)
+            if state == "miss" then
                 return true
             end
         end
@@ -307,7 +372,7 @@ local function ComputeRowHasMissing(res, itemsMap)
     return false
 end
 
-local function CollectMissingLabels(res, itemsMap)
+local function CollectMissingLabels(res, itemsMap, paladinCount)
     local miss = {}
     if type(itemsMap) ~= "table" then return miss end
     for i = 1, #CHECK_ITEMS do
@@ -319,9 +384,9 @@ local function CollectMissingLabels(res, itemsMap)
             elseif it.key == "food" then
                 if not res.food then miss[#miss + 1] = shortLbl end
             else
-                local applicable = (not it.manaOnly) or IsManaClass(res.member and res.member.class)
-                if applicable and not res.buffs[it.key] then
-                    miss[#miss + 1] = shortLbl
+                local state, missZH, missEN = EvaluateBuffFamily(it, res, paladinCount)
+                if state == "miss" then
+                    miss[#miss + 1] = P(missZH or shortLbl, missEN or shortLbl)
                 end
             end
         end
@@ -475,59 +540,78 @@ function RaidCheck:RunCheck(announce)
 
     local instCtx = GetCurrentInstanceContext()
     self.skippedOutsideCount = 0
+    local inInstanceList = {}
+    local paladinCount = 0
 
     for i = 1, #ordered do
         local o = ordered[i]
         local m = o.member
         if IsMemberInCurrentInstance(m, instCtx) then
-            local status
-            if m.isMock then
-                status = {
-                    flask = (o.orderIdx % 3 ~= 0),
-                    food = (o.orderIdx % 4 ~= 0),
-                    buffs = {
-                        fort = (o.orderIdx % 5 ~= 0),
-                        mark = true,
-                        ai = IsManaClass(m.class) and (o.orderIdx % 6 ~= 1) or false,
-                        spirit = IsManaClass(m.class) and (o.orderIdx % 4 ~= 1) or false,
-                        kings = true,
-                        might_wis = (o.orderIdx % 6 ~= 0),
-                    },
-                }
-            else
-                status = ScanUnitBuffs(m.unit)
+            inInstanceList[#inInstanceList + 1] = o
+            if m.class == "PALADIN" then
+                paladinCount = paladinCount + 1
             end
-
-            local row = {
-                member = m,
-                subgroup = o.subgroup,
-                raidIndex = o.raidIndex,
-                orderIdx = o.orderIdx,
-                slotInGroup = o.slotInGroup,
-                posTag = o.posTag,
-                flask = status.flask,
-                food = status.food,
-                buffs = status.buffs,
-                hasMissing = false,
-            }
-            row.hasMissing = ComputeRowHasMissing(row, cfg.announceItems)
-            self.results[#self.results + 1] = row
         else
             self.skippedOutsideCount = self.skippedOutsideCount + 1
         end
     end
+    self.paladinCount = paladinCount
+
+    for i = 1, #inInstanceList do
+        local o = inInstanceList[i]
+        local m = o.member
+        local status
+        if m.isMock then
+            local hasM = (o.orderIdx % 6 ~= 0)
+            local hasW = (o.orderIdx % 5 ~= 0)
+            status = {
+                flask = (o.orderIdx % 3 ~= 0),
+                food = (o.orderIdx % 4 ~= 0),
+                hasMight = hasM,
+                hasWisdom = hasW,
+                buffs = {
+                    fort = (o.orderIdx % 5 ~= 0),
+                    mark = true,
+                    ai = IsManaClass(m.class) and (o.orderIdx % 6 ~= 1) or false,
+                    spirit = IsManaClass(m.class) and (o.orderIdx % 4 ~= 1) or false,
+                    kings = true,
+                    might_wis = (hasM or hasW),
+                },
+            }
+        else
+            status = ScanUnitBuffs(m.unit)
+        end
+
+        local row = {
+            member = m,
+            subgroup = o.subgroup,
+            raidIndex = o.raidIndex,
+            orderIdx = o.orderIdx,
+            slotInGroup = o.slotInGroup,
+            posTag = o.posTag,
+            flask = status.flask,
+            food = status.food,
+            hasMight = (status.hasMight == true),
+            hasWisdom = (status.hasWisdom == true),
+            buffs = status.buffs,
+            hasMissing = false,
+        }
+        row.hasMissing = ComputeRowHasMissing(row, cfg.announceItems, paladinCount)
+        self.results[#self.results + 1] = row
+    end
 
     if self.fmtHint then
+        local palHint = P(" / 圣骑: " .. paladinCount .. "人", " / Pal: " .. paladinCount)
         if self.skippedOutsideCount > 0 then
             self.fmtHint:SetText(P(
                 "仅检当前副本（已忽略 " .. self.skippedOutsideCount .. " 名副本外/离线）",
                 "Instance only (" .. self.skippedOutsideCount .. " outside/offline skipped)"
-            ))
+            ) .. palHint)
         else
             self.fmtHint:SetText(P(
-                "按 1-1 / 2-2 队伍顺序通报谁缺什么（副本内自动过滤副本外）",
-                "1-1 / 2-2 order (filters out-of-instance players)"
-            ))
+                "按 1-1 / 2-2 队伍顺序通报谁缺什么",
+                "1-1 / 2-2 order"
+            ) .. palHint)
         end
     end
 
@@ -558,7 +642,7 @@ function RaidCheck:AnnounceResults(silentOnEmpty)
     local entries = {}
     for i = 1, #self.results do
         local res = self.results[i]
-        local miss = CollectMissingLabels(res, itemsMap)
+        local miss = CollectMissingLabels(res, itemsMap, self.paladinCount)
         if #miss > 0 then
             local m = res.member
             local nameStr = (m and (m.shortName or Compat.ShortName(m.name or ""))) or "?"
@@ -685,7 +769,7 @@ function RaidCheck:BuildUI(parent)
 
     local function RefreshMissingFlags()
         for i = 1, #self.results do
-            self.results[i].hasMissing = ComputeRowHasMissing(self.results[i], cfg.announceItems)
+            self.results[i].hasMissing = ComputeRowHasMissing(self.results[i], cfg.announceItems, self.paladinCount)
         end
         if self.RenderRows then self:RenderRows() end
     end
@@ -833,10 +917,15 @@ function RaidCheck:BuildUI(parent)
                 r.flaskLbl:SetText(res.flask and Compat.ICON_OK or Compat.ICON_MISS)
                 r.foodLbl:SetText(res.food and Compat.ICON_OK or Compat.ICON_MISS)
                 for bi, fam in ipairs(BUFF_FAMILIES) do
-                    if fam.manaOnly and not IsManaClass(m.class) then
+                    local state, missZH, missEN = EvaluateBuffFamily(fam, res, self.paladinCount)
+                    if state == "na" then
                         r.buffLbls[bi]:SetText("|cff555555-|r")
+                    elseif state == "ok" then
+                        r.buffLbls[bi]:SetText(Compat.ICON_OK)
+                    elseif fam.key == "might_wis" and (missZH == "力量" or missZH == "回蓝") then
+                        r.buffLbls[bi]:SetText("|cffff6b6b" .. P("缺" .. missZH, missEN) .. "|r")
                     else
-                        r.buffLbls[bi]:SetText(res.buffs[fam.key] and Compat.ICON_OK or Compat.ICON_MISS)
+                        r.buffLbls[bi]:SetText(Compat.ICON_MISS)
                     end
                 end
                 r:Show()
@@ -1085,9 +1174,9 @@ function RaidCheck:RefreshReadyCheckPopup()
         local missingNames = {}
         for _, fam in ipairs(BUFF_FAMILIES) do
             if itemsMap[fam.key] then
-                local applicable = (not fam.manaOnly) or IsManaClass(m.class)
-                if applicable and not res.buffs[fam.key] then
-                    missingNames[#missingNames + 1] = P(fam.nameZH, fam.nameEN)
+                local state, missZH, missEN = EvaluateBuffFamily(fam, res, self.paladinCount)
+                if state == "miss" then
+                    missingNames[#missingNames + 1] = P(missZH or fam.nameZH, missEN or fam.nameEN)
                 end
             end
         end

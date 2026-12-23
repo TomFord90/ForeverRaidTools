@@ -487,3 +487,34 @@ end
 function Compat.EpochNow()
     return (_G.time and _G.time()) or 0
 end
+
+-- UTF-8 safe truncation by visual display width (ASCII=1, CJK/3-4 byte=2)
+function Compat.TruncateUTF8(str, maxWidth)
+    if type(str) ~= "string" then return "" end
+    maxWidth = tonumber(maxWidth) or 10
+    if maxWidth <= 0 then return "" end
+    local len = #str
+    local i = 1
+    local width = 0
+    while i <= len do
+        local b = byte(str, i)
+        local charLen = 1
+        local charW = 1
+        if b >= 240 then
+            charLen = 4
+            charW = 2
+        elseif b >= 224 then
+            charLen = 3
+            charW = 2
+        elseif b >= 192 then
+            charLen = 2
+            charW = 1
+        end
+        if width + charW > maxWidth then
+            return sub(str, 1, i - 1) .. ".."
+        end
+        width = width + charW
+        i = i + charLen
+    end
+    return str
+end

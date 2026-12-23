@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.3.0 (2026-12-24)
+
+### Added
+- **Consumables & AH Planner (`Data/Consumables.lua`, `Modules/ConsumablesAH.lua`, `Modules/ConsumablesUI.lua`, `/frt prep`)**: Covers all 9 classes and 29 specs with WoW Forever (`16001`) items, Farm/Progression tiers (Progression: 3 flasks, 20 elixirs, 40 food, 30 main combat potions), raid-aware Natural Flasks and resist potions, Hunter gun/bow auto-detection, Tank/DPS-only single bomb recommendation (shared explosive CD), persisted bank inventory snapshots, Fill vs Direct Buy modes, and Auctionator shopping list export.
+- **Equivalent-Stat Comparison & Anti-Scalp Baselines**: Healers use `+44 Healing Power` (`Sage's Tea 249870`), casters/Prot Pal use `+28 Spell Damage` (`Baked Salmon 13935` grouped with Lobster Stew & Nightfin Soup), with per-row `Swap` and bulk `Swap Cheaper` buttons plus EMA historical price baselines (spiked listings do not poison baselines) and a Reset Baselines button.
+- **Spec-Filtered Inline Row Dropdowns & 10-Man Missing Buff Elixirs**: Flask, Weapon Oil (separated from Sharpening/Weight Stones; live Phase 1 oils only), and Hunter Ammo switch inline per row without resetting templates; unreleased items (`20748`, `20749`, `21023`) are hidden. Added multi-select `Missing Buffs` dropdown (`Elixir of Sages 250338`, `Elixir of the Owl 250337`, `Elixir of Greater Fortitude 250335`) with one-click group auto-detection and overlap warnings.
+- **Verified-Success Queue Auto-Advance**: Queue Buy tracks in-mail purchases (`sessionBought`) with bag-delta reconciliation, strictly waits for server `COMMODITY_PURCHASE_SUCCEEDED` before advancing (10s `BUY_TIMEOUT` guard), and adds a `Skip` button in the confirmation modal.
+- **Custom & Blank Templates**: Added `New Blank Template` in the Menu alongside save/rename/duplicate/delete and string import/export.
+- **Dynamic 0/1/2/3+ Paladin Blessing Assignment & Checks (`Modules/BuffAssign.lua`, `Modules/RaidCheck.lua`)**: 1 Pal assigns/checks Kings only; 2 Pal assigns Kings + dual Might (melee/Hunters) & Wisdom (casters/healers/Prot Pal) and validates per-spec; 3+ Pal assigns Kings/Might/Wisdom separately and checks both Might & Wisdom for Hunters, Ret, Enh, Shaman Tank, and Cat Druid (showing exact `缺力量` / `缺回蓝` on miss).
+
+### Fixed
+- **Player Spec Auto-Detection (`Modules/Roster/TalentScanner.lua`, `Data/Consumables.lua`)**: Added `TalentScanner:GetPlayerSpecKey()` reusing FRT's native `C_Traits` scanner and `SpecRules.EvaluateSpec` so healers are no longer misidentified as Bear Druid.
+- **UI & Dropdown Polish (`UI/Widgets.lua`, `Core/Compat.lua`, `Modules/ConsumablesUI.lua`)**: Added `Compat.TruncateUTF8` to eliminate mid-character truncation artifacts; fixed dropdown closer strata (`TOOLTIP`), toggle-close, right-edge clamping, disabled row dimming, and added hover tooltips inside the Add Item catalog modal.
+
+## v0.2.7 (2026-12-23)
+
+### Added
+- **In-Game Post-Update Changelog Popup (`UI/ChangelogPopup.lua`, `/frt changelog`)**: Automatically displays release notes once out of combat after upgrading, with version switcher, auto-show toggle, and View Changelog button in Settings.
+
 ## v0.2.6 (2026-12-23)
 
 ### Added

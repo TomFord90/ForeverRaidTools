@@ -382,6 +382,39 @@ function TalentScanner:ScanPlayer()
     return nil
 end
 
+function TalentScanner:GetPlayerSpecKey()
+    local name = Compat.NormalizeName(Compat.SafeValue(UnitName("player")))
+    local _, classToken = UnitClass("player")
+    if not name or not classToken then return nil end
+
+    local manual = FRT.DB and FRT.DB.global and FRT.DB.global.manualSpecs and FRT.DB.global.manualSpecs[name]
+    if manual and SpecRules and SpecRules.SPECS and SpecRules.SPECS[manual] then
+        return manual
+    end
+
+    local td = self.talentCache[name]
+    if (not td or not td.groupPoints) and not Compat.InCombat() then
+        td = self:ScanPlayer() or td
+    end
+
+    local assignedRole = Compat.SafeValue(UnitGroupRolesAssigned("player")) or "NONE"
+    local auraHints = self:GetAuraHints("player", classToken)
+    local settings = FRT.DB and FRT.DB.global and FRT.DB.global.specRules or {}
+    local res = SpecRules and SpecRules.EvaluateSpec and SpecRules.EvaluateSpec(
+        classToken,
+        td and td.groupPoints or nil,
+        td and td.spellRanks or nil,
+        assignedRole,
+        auraHints,
+        settings,
+        td and td.source or nil
+    )
+    if res and res.specKey and SpecRules.SPECS and SpecRules.SPECS[res.specKey] then
+        return res.specKey
+    end
+    return nil
+end
+
 function TalentScanner:BroadcastSelf()
     if not FRT.Comm or not IsInGroup() then return end
     local name = Compat.NormalizeName(UnitName("player"))

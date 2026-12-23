@@ -20,11 +20,23 @@ local GROUPS = {
         titleEN = "Paladin (Blessings & Auras)",
         slots = {
             {
+                id = "pal_kings",
+                nameZH = "王者祝福",
+                nameEN = "Blessing of Kings",
+                hintZH = "1骑全团必刷 / 2+骑防骑优先",
+                hintEN = "1 Pal: Raid Kings / 2+: Prot",
+                icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings",
+                classes = { "PALADIN" },
+                priority = { "PALADIN_PROT", "PALADIN_HOLY", "PALADIN_RET" },
+                exclusiveGroup = "pal_blessing",
+                canReuseIfShort = false,
+            },
+            {
                 id = "pal_might",
                 nameZH = "力量祝福",
                 nameEN = "Blessing of Might",
-                hintZH = "推荐: 惩戒骑",
-                hintEN = "Rec: Ret",
+                hintZH = "2骑与回蓝同人 / 3骑惩戒优先",
+                hintEN = "2 Pal: shared / 3+: Ret",
                 icon = "Interface\\Icons\\Spell_Holy_GreaterBlessingofKings",
                 classes = { "PALADIN" },
                 priority = { "PALADIN_RET", "PALADIN_PROT", "PALADIN_HOLY" },
@@ -35,23 +47,11 @@ local GROUPS = {
                 id = "pal_wisdom",
                 nameZH = "智慧祝福(回蓝)",
                 nameEN = "Blessing of Wisdom",
-                hintZH = "推荐: 奶骑",
-                hintEN = "Rec: Holy",
+                hintZH = "2骑由力量骑兼刷 / 3骑奶骑优先",
+                hintEN = "2 Pal: shared / 3+: Holy",
                 icon = "Interface\\Icons\\Spell_Holy_GreaterBlessingofWisdom",
                 classes = { "PALADIN" },
                 priority = { "PALADIN_HOLY", "PALADIN_PROT", "PALADIN_RET" },
-                exclusiveGroup = "pal_blessing",
-                canReuseIfShort = false,
-            },
-            {
-                id = "pal_kings",
-                nameZH = "王者祝福",
-                nameEN = "Blessing of Kings",
-                hintZH = "推荐: 防骑/第3骑",
-                hintEN = "Rec: Prot / 3rd",
-                icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings",
-                classes = { "PALADIN" },
-                priority = { "PALADIN_PROT", "PALADIN_HOLY", "PALADIN_RET" },
                 exclusiveGroup = "pal_blessing",
                 canReuseIfShort = false,
             },
@@ -509,59 +509,125 @@ function BuffAssign:AutoAssign()
     local filled = 0
     local groupManaCounts = ComputeGroupManaCounts()
 
+    -- Dynamic Paladin blessing assignment based on raid Paladin count (1 / 2 / 3+)
+    local palSlotKings = self.slotMap.pal_kings
+    local palSlotMight = self.slotMap.pal_might
+    local palSlotWisdom = self.slotMap.pal_wisdom
+    local paladinCandidates = palSlotKings and GetEligibleMembers(palSlotKings) or {}
+    local palCount = #paladinCandidates
+
+    local function PickBest(cands, slot, excludeSet)
+        local best, bestScore = nil, -1
+        for _, entry in ipairs(cands) do
+            if not (excludeSet and excludeSet[entry.norm]) then
+                local sc = ScoreCandidate(entry, slot, groupManaCounts)
+                if sc > bestScore then
+                    best = entry
+                    bestScore = sc
+                end
+            end
+        end
+        return best
+    end
+
+    if palCount == 1 then
+        local only = paladinCandidates[1]
+        newAssign.pal_kings = only.norm
+        assignedCount[only.norm] = (assignedCount[only.norm] or 0) + 1
+        filled = filled + 1
+    elseif palCount == 2 then
+        local kingsPal = PickBest(paladinCandidates, palSlotKings, nil)
+        if kingsPal then
+            newAssign.pal_kings = kingsPal.norm
+            assignedCount[kingsPal.norm] = (assignedCount[kingsPal.norm] or 0) + 1
+            filled = filled + 1
+            local otherPal = PickBest(paladinCandidates, palSlotMight, { [kingsPal.norm] = true })
+            if otherPal then
+                newAssign.pal_might = otherPal.norm
+                newAssign.pal_wisdom = otherPal.norm
+                assignedCount[otherPal.norm] = (assignedCount[otherPal.norm] or 0) + 2
+                filled = filled + 2
+            end
+        end
+    elseif palCount >= 3 then
+        local usedPal = {}
+        local kPal = PickBest(paladinCandidates, palSlotKings, usedPal)
+        if kPal then
+            newAssign.pal_kings = kPal.norm
+            usedPal[kPal.norm] = true
+            assignedCount[kPal.norm] = (assignedCount[kPal.norm] or 0) + 1
+            filled = filled + 1
+        end
+        local mPal = PickBest(paladinCandidates, palSlotMight, usedPal)
+        if mPal then
+            newAssign.pal_might = mPal.norm
+            usedPal[mPal.norm] = true
+            assignedCount[mPal.norm] = (assignedCount[mPal.norm] or 0) + 1
+            filled = filled + 1
+        end
+        local wPal = PickBest(paladinCandidates, palSlotWisdom, usedPal)
+        if wPal then
+            newAssign.pal_wisdom = wPal.norm
+            usedPal[wPal.norm] = true
+            assignedCount[wPal.norm] = (assignedCount[wPal.norm] or 0) + 1
+            filled = filled + 1
+        end
+    end
+
     for _, grp in ipairs(GROUPS) do
         for _, slot in ipairs(grp.slots) do
-            local candidates = GetEligibleMembers(slot)
-            if #candidates > 0 then
-                local exKey = slot.exclusiveGroup
-                local exUsed = exKey and (usedByGroup[exKey] or {}) or nil
+            if slot.exclusiveGroup ~= "pal_blessing" then
+                local candidates = GetEligibleMembers(slot)
+                if #candidates > 0 then
+                    local exKey = slot.exclusiveGroup
+                    local exUsed = exKey and (usedByGroup[exKey] or {}) or nil
 
-                local best = nil
-                local bestScore = -1
-                local bestCount = 999
+                    local best = nil
+                    local bestScore = -1
+                    local bestCount = 999
 
-                for _, entry in ipairs(candidates) do
-                    local blocked = (exUsed and exUsed[entry.norm]) and true or false
-                    if not blocked and slot.preferManaParty then
-                        local g = entry.member.subgroup or 1
-                        local isMeleeShaman = (entry.specKey == "SHAMAN_ENH" or entry.specKey == "SHAMAN_TANK")
-                        if isMeleeShaman and (groupManaCounts[g] or 0) < 2 then
-                            blocked = true
-                        end
-                    end
-                    if not blocked then
-                        local sc = ScoreCandidate(entry, slot, groupManaCounts)
-                        local cnt = assignedCount[entry.norm] or 0
-                        -- Slight preference to spread non-exclusive duties evenly when score ties
-                        if (sc > bestScore) or (sc == bestScore and cnt < bestCount) then
-                            best = entry
-                            bestScore = sc
-                            bestCount = cnt
-                        end
-                    end
-                end
-
-                -- Fallback if exclusive pool exhausted and slot allows reuse
-                if not best and slot.canReuseIfShort then
                     for _, entry in ipairs(candidates) do
-                        local sc = ScoreCandidate(entry, slot, groupManaCounts)
-                        local cnt = assignedCount[entry.norm] or 0
-                        if (sc > bestScore) or (sc == bestScore and cnt < bestCount) then
-                            best = entry
-                            bestScore = sc
-                            bestCount = cnt
+                        local blocked = (exUsed and exUsed[entry.norm]) and true or false
+                        if not blocked and slot.preferManaParty then
+                            local g = entry.member.subgroup or 1
+                            local isMeleeShaman = (entry.specKey == "SHAMAN_ENH" or entry.specKey == "SHAMAN_TANK")
+                            if isMeleeShaman and (groupManaCounts[g] or 0) < 2 then
+                                blocked = true
+                            end
+                        end
+                        if not blocked then
+                            local sc = ScoreCandidate(entry, slot, groupManaCounts)
+                            local cnt = assignedCount[entry.norm] or 0
+                            if (sc > bestScore) or (sc == bestScore and cnt < bestCount) then
+                                best = entry
+                                bestScore = sc
+                                bestCount = cnt
+                            end
                         end
                     end
-                end
 
-                if best then
-                    newAssign[slot.id] = best.norm
-                    assignedCount[best.norm] = (assignedCount[best.norm] or 0) + 1
-                    if exKey then
-                        usedByGroup[exKey] = usedByGroup[exKey] or {}
-                        usedByGroup[exKey][best.norm] = true
+                    -- Fallback if exclusive pool exhausted and slot allows reuse
+                    if not best and slot.canReuseIfShort then
+                        for _, entry in ipairs(candidates) do
+                            local sc = ScoreCandidate(entry, slot, groupManaCounts)
+                            local cnt = assignedCount[entry.norm] or 0
+                            if (sc > bestScore) or (sc == bestScore and cnt < bestCount) then
+                                best = entry
+                                bestScore = sc
+                                bestCount = cnt
+                            end
+                        end
                     end
-                    filled = filled + 1
+
+                    if best then
+                        newAssign[slot.id] = best.norm
+                        assignedCount[best.norm] = (assignedCount[best.norm] or 0) + 1
+                        if exKey then
+                            usedByGroup[exKey] = usedByGroup[exKey] or {}
+                            usedByGroup[exKey][best.norm] = true
+                        end
+                        filled = filled + 1
+                    end
                 end
             end
         end
@@ -597,13 +663,30 @@ function BuffAssign:BuildAnnounceLines()
 
     for _, grp in ipairs(GROUPS) do
         local parts = {}
+        local kNorm = cfg.assignments.pal_kings
+        local mNorm = cfg.assignments.pal_might
+        local wNorm = cfg.assignments.pal_wisdom
+        local sameDualPal = (grp.key == "PALADIN" and mNorm and mNorm ~= "" and wNorm and wNorm ~= "" and mNorm == wNorm)
+        local fullThreePal = (grp.key == "PALADIN" and kNorm and kNorm ~= "" and mNorm and mNorm ~= "" and wNorm and wNorm ~= "" and mNorm ~= wNorm)
+
         for _, slot in ipairs(grp.slots) do
-            local assignedNorm = cfg.assignments[slot.id]
-            if assignedNorm and assignedNorm ~= "" then
-                local m = byNorm[assignedNorm]
-                local displayName = (m and m.shortName) or assignedNorm
-                parts[#parts + 1] = P(slot.nameZH, slot.nameEN) .. "->" .. displayName
+            if sameDualPal and slot.id == "pal_wisdom" then
+                -- Already combined with pal_might
+            else
+                local assignedNorm = cfg.assignments[slot.id]
+                if assignedNorm and assignedNorm ~= "" then
+                    local m = byNorm[assignedNorm]
+                    local displayName = (m and m.shortName) or assignedNorm
+                    if sameDualPal and slot.id == "pal_might" then
+                        parts[#parts + 1] = P("力量(近战/猎人)+回蓝(法系/治疗)->", "Might(Melee/Hunter)+Wis(Caster/Healer)->") .. displayName
+                    else
+                        parts[#parts + 1] = P(slot.nameZH, slot.nameEN) .. "->" .. displayName
+                    end
+                end
             end
+        end
+        if fullThreePal then
+            parts[#parts + 1] = P("双刷(力量+回蓝): 猎/惩/增/萨T/猫", "Both(Might+Wis): Hunt/Ret/Enh/ShaT/Cat")
         end
         if #parts > 0 then
             local shortTitle = P(grp.titleZH, grp.titleEN)
@@ -694,10 +777,25 @@ function BuffAssign:Refresh()
         end
     end
 
+    local palCount = 0
+    for i = 1, #members do
+        if members[i].class == "PALADIN" then palCount = palCount + 1 end
+    end
+
     if self.countLbl then
+        local palHint
+        if palCount <= 0 then
+            palHint = P("圣骑(0人)", "Pal(0)")
+        elseif palCount == 1 then
+            palHint = P("圣骑(1人): 全团王者", "Pal(1): Kings")
+        elseif palCount == 2 then
+            palHint = P("圣骑(2人): 1王者 + 1力量/回蓝", "Pal(2): Kings + Might/Wis")
+        else
+            palHint = P("圣骑(" .. palCount .. "人): 王者+力量+回蓝", "Pal(" .. palCount .. "): K+M+W")
+        end
         self.countLbl:SetText(P(
-            "已分配 " .. assignedCount .. "/" .. TOTAL_SLOTS,
-            "Assigned " .. assignedCount .. "/" .. TOTAL_SLOTS
+            "已分配 " .. assignedCount .. "/" .. TOTAL_SLOTS .. "  /  " .. palHint,
+            "Assigned " .. assignedCount .. "/" .. TOTAL_SLOTS .. "  /  " .. palHint
         ))
     end
 end

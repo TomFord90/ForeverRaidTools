@@ -287,7 +287,7 @@ local function GetSharedMenu()
     m.sf = sf
 
     local closer = CreateFrame("Frame", nil, m)
-    closer:SetFrameStrata("FULLSCREEN")
+    closer:SetFrameStrata("TOOLTIP")
     closer:SetFrameLevel(190)
     closer:SetAllPoints(UIParent)
     closer:EnableMouse(true)
@@ -295,7 +295,10 @@ local function GetSharedMenu()
     closer:Hide()
 
     m:SetScript("OnShow", function() closer:Show() end)
-    m:SetScript("OnHide", function() closer:Hide() end)
+    m:SetScript("OnHide", function()
+        closer:Hide()
+        m.anchor = nil
+    end)
 
     sharedMenu = m
     return m
@@ -303,15 +306,20 @@ end
 
 function W.ShowMenu(anchor, items, minWidth)
     local m = GetSharedMenu()
+    if m:IsShown() and m.anchor == anchor then
+        m:Hide()
+        return
+    end
+    m.anchor = anchor
     for i = 1, #m.rows do m.rows[i]:Hide() end
 
-    local width = math.max(minWidth or 160, anchor:GetWidth() or 160)
     local rowH = 24
     local totalH = #items * rowH + 4
     local maxH = 340
     local menuH = math.min(maxH, math.max(32, totalH + 4))
     local rightPad = (totalH > maxH) and -12 or -4
 
+    local maxTextW = 0
     local y = -2
     for i = 1, #items do
         local item = items[i]
@@ -328,6 +336,7 @@ function W.ShowMenu(anchor, items, minWidth)
             lbl:SetPoint("LEFT", 10, 0)
             lbl:SetPoint("RIGHT", -10, 0)
             lbl:SetJustifyH("LEFT")
+            if lbl.SetWordWrap then lbl:SetWordWrap(false) end
             row.lbl = lbl
             row:SetScript("OnEnter", function(self) self.hl:Show() end)
             row:SetScript("OnLeave", function(self) self.hl:Hide() end)
@@ -336,14 +345,21 @@ function W.ShowMenu(anchor, items, minWidth)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 2, y)
         row:SetPoint("TOPRIGHT", rightPad, y)
+        row.lbl:SetText(item.text or "")
+        local sw = row.lbl.GetStringWidth and (row.lbl:GetStringWidth() or 0) or 0
+        if sw > maxTextW then maxTextW = sw end
+
         if item.isHeader then
-            row.lbl:SetText(item.text or "")
             row.lbl:SetTextColor(1, 1, 1, 0.42)
             row:Disable()
             row.hl:Hide()
             row:SetScript("OnClick", nil)
+        elseif item.disabled then
+            row.lbl:SetTextColor(0.42, 0.42, 0.42, 1)
+            row:Disable()
+            row.hl:Hide()
+            row:SetScript("OnClick", nil)
         else
-            row.lbl:SetText(item.text or "")
             if item.selected then
                 local ar, ag, ab = Theme:GetAccent()
                 row.lbl:SetTextColor(ar, ag, ab, 1)
@@ -360,13 +376,29 @@ function W.ShowMenu(anchor, items, minWidth)
         y = y - rowH
     end
 
+    local pad = (totalH > maxH) and 38 or 28
+    local width = math.min(360, math.max(minWidth or 140, anchor:GetWidth() or 140, math.ceil(maxTextW) + pad))
+
     m:SetSize(width, menuH)
     m.sf.content:SetWidth(width - 8)
     m.sf.content:SetHeight(totalH)
     m.sf:SetVerticalScroll(0)
     m.sf:UpdateThumb()
     m:ClearAllPoints()
-    m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+
+    local anchorLeft = anchor.GetLeft and anchor:GetLeft() or nil
+    local rightBound = UIParent.GetRight and UIParent:GetRight() or nil
+    if FRT.MainFrame and FRT.MainFrame.frame and FRT.MainFrame.frame.IsShown and FRT.MainFrame.frame:IsShown() then
+        local mfRight = FRT.MainFrame.frame.GetRight and FRT.MainFrame.frame:GetRight() or nil
+        if mfRight and (not rightBound or mfRight < rightBound) then
+            rightBound = mfRight
+        end
+    end
+    if anchorLeft and rightBound and (anchorLeft + width > rightBound - 8) then
+        m:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
+    else
+        m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    end
     m:Show()
 end
 
@@ -399,13 +431,14 @@ function W.CreateDropdown(parent, width, height, getItems, onSelect, placeholder
                 text = r.text,
                 value = r.value,
                 isHeader = r.isHeader,
+                disabled = r.disabled,
                 selected = r.selected,
                 onClick = function(val, it)
                     if onSelect then onSelect(val, r) end
                 end,
             }
         end
-        W.ShowMenu(self, menuItems, self:GetWidth())
+        W.ShowMenu(self, menuItems, math.max(140, self:GetWidth() or 140))
     end)
 
     b.SetText = function(self, text) self.lbl:SetText(text or "") end
@@ -447,6 +480,16 @@ function W.CreateMultiDropdown(parent, width, height, getItems, onToggle, getSum
                 menuItems[#menuItems + 1] = {
                     text = r.text,
                     isHeader = true,
+                }
+            elseif r.isAction then
+                menuItems[#menuItems + 1] = {
+                    text = r.text,
+                    value = r.value,
+                    selected = r.selected == true,
+                    keepOpen = false,
+                    onClick = function(val)
+                        if onToggle then onToggle(val, true) end
+                    end,
                 }
             else
                 local state = { checked = r.checked == true, text = r.text or "" }
@@ -681,6 +724,11 @@ function W.CreateModal(title, width, height)
     backdrop.body = body
     backdrop.titleLabel = tLbl
     backdrop.SetTitle = function(_, t) tLbl:SetText(t or "") end
+    backdrop:HookScript("OnHide", function()
+        if sharedMenu and sharedMenu:IsShown() then
+            sharedMenu:Hide()
+        end
+    end)
     return backdrop
 end
 
@@ -790,7 +838,7 @@ function W.ShowSlotPicker(anchor, currentSlot, onPick)
         p:Hide()
 
         local closer = CreateFrame("Frame", nil, p)
-        closer:SetFrameStrata("FULLSCREEN")
+        closer:SetFrameStrata("TOOLTIP")
         closer:SetFrameLevel(210)
         closer:SetAllPoints(UIParent)
         closer:EnableMouse(true)

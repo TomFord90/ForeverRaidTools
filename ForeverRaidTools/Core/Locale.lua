@@ -80,6 +80,7 @@ local STRINGS = {
         PAGE_INVITE = "邀请与组队",
         PAGE_LOGS = "考勤与日志",
         PAGE_FIGHTLOG = "战斗分析",
+        PAGE_PREP = "消耗品采购",
         PAGE_SETTINGS = "外观与配置",
 
         -- MainFrame
@@ -104,11 +105,13 @@ local STRINGS = {
         HELP_INVITE = "  /frt invite - 邀请与组队",
         HELP_LOGS = "  /frt logs - 考勤与日志",
         HELP_FIGHTLOG = "  /frt fight - 打开游戏内战斗分析器",
+        HELP_PREP = "  /frt prep - 打开消耗品采购与拍卖行成本页",
         HELP_UNLOCK = "  /frt unlock - 进入/退出浮窗解锁模式",
         HELP_SCAN = "  /frt scan - 强制重新扫描全团天赋专精",
         HELP_MOCK = "  /frt mock [10|20|40|shuffle|off] - 开启/打乱/退出模拟团队测试",
         HELP_APPLY = "  /frt apply <模板名> - 按模板自动匹配并分队",
         HELP_SETUP = "  /frt setup - 重新打开首次设置导引",
+        HELP_CHANGELOG = "  /frt changelog - 查看插件更新日志",
 
         -- UnlockMode
         UNLOCK_BANNER = "解锁模式已开启 · 拖动浮窗调整位置",
@@ -257,6 +260,15 @@ local STRINGS = {
         BLIZZ_DESC = "面向《魔兽世界：无限》的团本阵容模板、天赋专精自动分队与团本实用工具。",
         BLIZZ_QUICK_SETTINGS = "常用开关",
         BLIZZ_COMMANDS = "常用指令",
+        CL_TITLE = "ForeverRaidTools 更新日志",
+        CL_AUTO_SHOW = "版本更新后自动弹出",
+        CL_OPEN_MAIN = "打开主界面",
+        CL_GOT_IT = "知道了",
+        SET_CL_AUTO = "版本更新时自动弹出更新日志",
+        SET_CL_AUTO_SUB = "检测到新版本号时，登录脱战后自动弹出一次更新说明",
+        SET_CL_VIEW = "查看更新日志",
+        SET_CL_VIEW_SUB = "查看当前与历史版本的更新内容",
+        SET_CL_VIEW_BTN = "查看日志",
     },
     enUS = {
         -- General / Common
@@ -296,6 +308,7 @@ local STRINGS = {
         PAGE_INVITE = "Invite Tools",
         PAGE_LOGS = "Logs & Roster",
         PAGE_FIGHTLOG = "Fight Log",
+        PAGE_PREP = "Consumables",
         PAGE_SETTINGS = "Appearance",
 
         -- MainFrame
@@ -320,11 +333,13 @@ local STRINGS = {
         HELP_INVITE = "  /frt invite - Invite tools",
         HELP_LOGS = "  /frt logs - Attendance & combat logs",
         HELP_FIGHTLOG = "  /frt fight - Open in-game fight analyzer",
+        HELP_PREP = "  /frt prep - Open Consumables & AH Planner",
         HELP_UNLOCK = "  /frt unlock - Toggle HUD unlock mode",
         HELP_SCAN = "  /frt scan - Force rescan raid talent specs",
         HELP_MOCK = "  /frt mock [10|20|40|shuffle|off] - Offline mock raid test",
         HELP_APPLY = "  /frt apply <name> - Auto-match and sort by template",
         HELP_SETUP = "  /frt setup - Re-run first-time setup wizard",
+        HELP_CHANGELOG = "  /frt changelog - View addon changelog",
 
         -- UnlockMode
         UNLOCK_BANNER = "Unlock Mode Active - Drag HUD frames to move",
@@ -473,6 +488,15 @@ local STRINGS = {
         BLIZZ_DESC = "Raid roster templates, talent-based auto-sorting, and raid utilities for World of Warcraft: Forever.",
         BLIZZ_QUICK_SETTINGS = "Quick Toggles",
         BLIZZ_COMMANDS = "Slash Commands",
+        CL_TITLE = "ForeverRaidTools Changelog",
+        CL_AUTO_SHOW = "Show automatically after updates",
+        CL_OPEN_MAIN = "Open Main Panel",
+        CL_GOT_IT = "Got it",
+        SET_CL_AUTO = "Show changelog after addon update",
+        SET_CL_AUTO_SUB = "Automatically displays What's New once out of combat after upgrading",
+        SET_CL_VIEW = "View Changelog",
+        SET_CL_VIEW_SUB = "Browse release notes for current and past versions",
+        SET_CL_VIEW_BTN = "Changelog",
     },
 }
 
