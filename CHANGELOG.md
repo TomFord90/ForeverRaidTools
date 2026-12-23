@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1 (2026-12-24)
+
+### Fixed
+- **False 'Price Unavailable' & Partial-Stock Clamping (`Modules/ConsumablesAH.lua`)**: Cancels any active background AH scan and pre-queries the target item before locking a quote (`prequery` -> `quoting` -> `quoted`), and clamps requested quantity to available buyable stock (excluding own-account listings) so partial-stock warnings show properly.
+- **Non-Commodity Item Auctions (`Modules/ConsumablesAH.lua`, `Modules/ConsumablesUI.lua`)**: Added `ITEM_SEARCH_RESULTS_UPDATED` / `CaptureItemBook` support for charged Weapon Oils (e.g. Lesser Mana Oil, Wizard Oil), skipping own-account listings and buying via `PlaceBid` buyout with a proper `NON_COMMODITY_SINGLE` warning table.
+- **Error Formatting (`Modules/ConsumablesUI.lua`)**: Removed duplicate `[FRT]` prefix and included item name, quantity, and exact failure reason (`ONLY_OWN_AUCTIONS`, `NO_STOCK`, `PRICE_UNAVAILABLE`, `TIMEOUT`).
+
 ## v0.3.0 (2026-12-24)
 
 ### Added

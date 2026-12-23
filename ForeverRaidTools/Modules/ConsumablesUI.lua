@@ -878,7 +878,7 @@ function UI:UpdateQueueButton()
         local nm = Compat.TruncateUTF8(Consumables.GetItemName(p.itemID), 8)
         self.queueBtn:SetText(P("确认: ", "Confirm: ") .. nm .. " x" .. p.qty)
         return
-    elseif p and p.state == "quoting" then
+    elseif p and (p.state == "prequery" or p.state == "quoting") then
         self.queueBtn:SetText(P("锁价中...", "Quoting..."))
         return
     end
@@ -959,44 +959,64 @@ function UI:TriggerPurchaseFlow(itemID, buyQty, targetQty, isFromQueue, isAutoAd
                 ))
                 return
             end
-            local msg = (res == "PRICE_UNAVAILABLE")
-                and P("当前拍卖行暂无该物品报价（可能已售空或被买走）。", "Price unavailable (item may be sold out).")
-                or (res == "TIMEOUT")
-                and P("拍卖行锁价超时，请重试。", "AH quote timed out. Please retry.")
-                or P("无法发起购买请求: ", "Failed to start quote: ") .. tostring(res)
-            Compat.Print("|cffff6b6b[FRT]|r " .. msg)
+            local itemName = Consumables.GetItemName(itemID)
+            local msg
+            if res == "ONLY_OWN_AUCTIONS" then
+                msg = P("当前拍卖行仅有你自己账号的挂单，无法购买。", "Only your own auctions are listed.")
+            elseif res == "NO_STOCK" then
+                msg = P("当前拍卖行暂无该物品在售（itemID=" .. tostring(itemID) .. "）。", "No listings found on AH (itemID=" .. tostring(itemID) .. ").")
+            elseif res == "PRICE_UNAVAILABLE" then
+                msg = P("当前拍卖行报价不可用（可能刚被抢购或库存变动，请重试）。", "Price unavailable (stock may have changed, please retry).")
+            elseif res == "TIMEOUT" then
+                msg = P("拍卖行查询/锁价超时，请重试。", "AH query/quote timed out. Please retry.")
+            else
+                msg = P("无法发起购买请求: ", "Failed to start quote: ") .. tostring(res)
+            end
+            Compat.Print("|cffff6b6b" .. itemName .. " x" .. tostring(buyQty) .. "：|r" .. msg)
             return
         end
 
+        priceInfo = AH:GetPriceInfo(itemID, buyQty)
+        local actualQty = tonumber(res.qty) or buyQty
         local liveUnit = res.liveUnitPrice or 0
         local liveTotal = res.liveTotalPrice or 0
         local ctx = self:BuildRestrictionContext(itemID, targetQty, ownedQty, priceInfo, liveUnit, liveTotal)
         local blocks, warnings = Consumables.EvaluatePurchaseRestrictions(itemID, buyQty, ctx)
 
+        if res.isItemAuction and buyQty > actualQty then
+            warnings[#warnings + 1] = {
+                code = "NON_COMMODITY_SINGLE",
+                msg = P(
+                    "非堆叠拍卖品，每次点击购买 " .. actualQty .. " 件（本次计划需 " .. buyQty .. " 件）。",
+                    "Non-commodity auction: buys " .. actualQty .. " per click (need " .. buyQty .. ")."
+                ),
+            }
+        end
+
         if #blocks > 0 then
             AH:CancelPendingPurchase()
             self.queuePending = nil
             self:UpdateQueueButton()
-            self:ShowRestrictionModal(itemID, buyQty, liveUnit, liveTotal, blocks, warnings, true, ctx.cheaperAlt, isFromQueue)
+            self:ShowRestrictionModal(itemID, actualQty, liveUnit, liveTotal, blocks, warnings, true, ctx.cheaperAlt, isFromQueue)
             return
         end
 
         if #warnings > 0 then
             self.queuePending = nil
             self:UpdateQueueButton()
-            self:ShowRestrictionModal(itemID, buyQty, liveUnit, liveTotal, blocks, warnings, false, ctx.cheaperAlt, isFromQueue)
+            self:ShowRestrictionModal(itemID, actualQty, liveUnit, liveTotal, blocks, warnings, false, ctx.cheaperAlt, isFromQueue)
             return
         end
 
         if isFromQueue then
-            self.queuePending = { itemID = itemID, qty = buyQty }
+            self.queuePending = { itemID = itemID, qty = actualQty }
             self:UpdateQueueButton()
             Compat.Print(P(
-                "已锁价: " .. Consumables.GetItemName(itemID) .. " x" .. buyQty .. " (" .. AH.FormatMoney(liveTotal) .. ")，再次点击「补货队列」确认购买。",
-                "Quoted: " .. Consumables.GetItemName(itemID) .. " x" .. buyQty .. " (" .. AH.FormatMoney(liveTotal) .. "). Click Queue Buy again to confirm."
+                "已锁价: " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. ")，再次点击「补货队列」确认购买。",
+                "Quoted: " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. "). Click Queue Buy again to confirm."
             ))
         else
-            self:ShowRestrictionModal(itemID, buyQty, liveUnit, liveTotal, blocks, warnings, false, ctx.cheaperAlt, isFromQueue)
+            self:ShowRestrictionModal(itemID, actualQty, liveUnit, liveTotal, blocks, warnings, false, ctx.cheaperAlt, isFromQueue)
         end
     end)
 end
@@ -1017,7 +1037,7 @@ function UI:OnQueueButtonClick()
         self:UpdateQueueButton()
         return
     end
-    if p and p.state == "quoting" then
+    if p and (p.state == "prequery" or p.state == "quoting") then
         return
     end
 

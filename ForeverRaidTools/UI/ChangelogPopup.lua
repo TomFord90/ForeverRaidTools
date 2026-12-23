@@ -14,6 +14,27 @@ end
 
 local CHANGELOG_ENTRIES = {
     {
+        version = "0.3.1",
+        date = "2026-12-24",
+        sections = {
+            {
+                kind = "fixed",
+                titleZH = "问题修复",
+                titleEN = "Fixed",
+                itemsZH = {
+                    "修复拍卖行有货却提示「当前拍卖行暂无该物品报价」的问题：购买锁价前自动对该物品重新拉取最新拍卖行实时挂单并中止后台扫描竞争；当在售库存少于计划数量时自动按最大可购数量锁价并弹出库存不足提示。",
+                    "新增非堆叠拍卖品支持（如次级法力之油、巫师之油等带使用次数的武器油）：监听 ITEM_SEARCH_RESULTS_UPDATED 实时获取价格并通过一口价接口逐件购买，同时自动排除自身账号挂单。",
+                    "修复消耗品采购错误提示重复显示 [FRT] 前缀的问题，并在失败提示中明确标出物品名称、数量与具体原因。",
+                },
+                itemsEN = {
+                    "Fixed false 'Price unavailable' errors on the Auction House: pre-queries the target item before locking a quote (canceling any background scan), and automatically clamps requested quantity to available buyable stock so the partial-stock warning shows properly.",
+                    "Added support for non-commodity item auctions (such as charged Weapon Oils): listens to ITEM_SEARCH_RESULTS_UPDATED, skips own-account listings, and buys via PlaceBid buyout.",
+                    "Fixed duplicate [FRT] prefix in Consumables error messages and included item name, quantity, and exact failure reason.",
+                },
+            },
+        },
+    },
+    {
         version = "0.3.0",
         date = "2026-12-23",
         sections = {

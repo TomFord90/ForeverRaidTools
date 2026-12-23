@@ -6,7 +6,9 @@ FRT.ConsumablesAH = AH
 local Compat = FRT.Compat
 
 AH.isAHOpen = false
-AH.liveBooks = {}      -- [itemID] = { levels = { { price, qty }, ... }, available, minUnit, maxUnit, updatedAt }
+AH.liveBooks = {}      -- [itemID] = { levels = { { price, qty }, ... }, available, buyableAvailable, isCommodity, auctions, minUnit, maxUnit, updatedAt }
+AH.lastQueriedItemID = nil
+AH.lastQueriedAt = 0
 AH.scanning = false
 AH.scanQueue = {}
 AH.scanIndex = 0
@@ -39,10 +41,54 @@ function AH:Init()
     FRT:RegisterEvent("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
         if itemID then
             self:CaptureCommodityBook(itemID)
+            self.lastQueriedItemID = itemID
+            self.lastQueriedAt = Compat.TimeNow()
+            if self.pendingPurchase and self.pendingPurchase.state == "prequery" and self.pendingPurchase.itemID == itemID then
+                self:ContinueQuoteAfterSearch(self.pendingPurchase, true)
+            end
         end
         if self.scanning and self.scanCurrentID and itemID == self.scanCurrentID then
             self:AdvanceScan()
         end
+    end)
+
+    FRT:RegisterEvent("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
+        local itemID = itemKey and tonumber(Compat.SafeValue(itemKey.itemID))
+        if itemID then
+            self:CaptureItemBook(itemKey)
+            self.lastQueriedItemID = itemID
+            self.lastQueriedAt = Compat.TimeNow()
+            if self.pendingPurchase and self.pendingPurchase.state == "prequery" and self.pendingPurchase.itemID == itemID then
+                self:ContinueQuoteAfterSearch(self.pendingPurchase, false)
+            end
+            if self.scanning and self.scanCurrentID and itemID == self.scanCurrentID then
+                self:AdvanceScan()
+            end
+        end
+    end)
+
+    FRT:RegisterEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", function()
+        local p = self.pendingPurchase
+        if not p or p.state ~= "buying" or not p.isItemAuction then return end
+        local itemID, qty = p.itemID, p.qty
+        self.pendingPurchase = nil
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        FRT:FireCallback("FRT_PREP_PURCHASE_DONE", true, itemID, qty)
+    end)
+
+    FRT:RegisterEvent("AUCTION_HOUSE_SHOW_ERROR", function()
+        local p = self.pendingPurchase
+        if not p or p.state ~= "buying" or not p.isItemAuction then return end
+        local itemID, qty = p.itemID, p.qty
+        self.pendingPurchase = nil
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, itemID, qty, "PURCHASE_FAILED")
     end)
 
     FRT:RegisterEvent("COMMODITY_PRICE_UPDATED", function(_, newUnitPrice, newTotalPrice)
@@ -64,7 +110,7 @@ function AH:Init()
 
     FRT:RegisterEvent("COMMODITY_PRICE_UNAVAILABLE", function()
         local p = self.pendingPurchase
-        if not p then return end
+        if not p or p.state ~= "quoting" then return end
         local cb = p.onResult
         self:CancelPendingPurchase()
         if cb then cb(false, "PRICE_UNAVAILABLE") end
@@ -147,6 +193,8 @@ function AH:CaptureCommodityBook(itemID)
         self.liveBooks[itemID] = {
             levels = {},
             available = 0,
+            buyableAvailable = 0,
+            isCommodity = true,
             minUnit = nil,
             maxUnit = nil,
             updatedAt = Compat.EpochNow(),
@@ -155,23 +203,119 @@ function AH:CaptureCommodityBook(itemID)
     end
 
     local levels = {}
+    local allLevels = {}
     local totalQty = 0
+    local buyableQty = 0
     local minUnit, maxUnit
     for idx = 1, num do
         local okI, info = pcall(_G.C_AuctionHouse.GetCommoditySearchResultInfo, itemID, idx)
         if okI and info and info.unitPrice and info.quantity and info.quantity > 0 then
             local p = tonumber(info.unitPrice) or 0
             local q = tonumber(info.quantity) or 0
-            levels[#levels + 1] = { p, q }
+            local ownQty = tonumber(info.numOwnerItems) or 0
+            if info.containsAccountItem and ownQty == 0 then ownQty = q end
+            local buyableQ = math.max(0, q - ownQty)
+            allLevels[#allLevels + 1] = { p, q }
+            if buyableQ > 0 then
+                levels[#levels + 1] = { p, buyableQ }
+                buyableQty = buyableQty + buyableQ
+            end
             totalQty = totalQty + q
             if not minUnit or p < minUnit then minUnit = p end
             if not maxUnit or p > maxUnit then maxUnit = p end
         end
     end
 
+    local effectiveLevels = (buyableQty > 0) and levels or allLevels
+    local book = {
+        levels = effectiveLevels,
+        available = totalQty,
+        buyableAvailable = buyableQty,
+        isCommodity = true,
+        minUnit = minUnit,
+        maxUnit = maxUnit,
+        updatedAt = Compat.EpochNow(),
+    }
+    self.liveBooks[itemID] = book
+
+    if minUnit and minUnit > 0 and FRT.DB and FRT.DB.global and FRT.DB.global.prep then
+        local cache = FRT.DB.global.prep.priceCache
+        if type(cache) ~= "table" then
+            cache = {}
+            FRT.DB.global.prep.priceCache = cache
+        end
+        cache[itemID] = {
+            unitPrice = minUnit,
+            updatedAt = book.updatedAt,
+            available = totalQty,
+        }
+        self:RecordPriceSample(itemID, minUnit)
+    end
+    return book
+end
+
+function AH:CaptureItemBook(itemKey)
+    local itemID = itemKey and tonumber(Compat.SafeValue(itemKey.itemID))
+    if not itemID then return nil end
+    if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.GetNumItemSearchResults) == "function") then
+        return nil
+    end
+    local okN, num = pcall(_G.C_AuctionHouse.GetNumItemSearchResults, itemKey)
+    if not okN or type(num) ~= "number" or num <= 0 then
+        self.liveBooks[itemID] = {
+            levels = {},
+            auctions = {},
+            available = 0,
+            buyableAvailable = 0,
+            isCommodity = false,
+            minUnit = nil,
+            maxUnit = nil,
+            updatedAt = Compat.EpochNow(),
+        }
+        return self.liveBooks[itemID]
+    end
+
+    local auctions = {}
+    local levels = {}
+    local totalQty = 0
+    local buyableQty = 0
+    local minUnit, maxUnit
+    for idx = 1, num do
+        local okI, info = pcall(_G.C_AuctionHouse.GetItemSearchResultInfo, itemKey, idx)
+        if okI and info then
+            local buyout = tonumber(info.buyoutAmount) or 0
+            local q = math.max(1, tonumber(info.quantity) or 1)
+            if buyout > 0 then
+                totalQty = totalQty + q
+                if not minUnit or buyout < minUnit then minUnit = buyout end
+                if not maxUnit or buyout > maxUnit then maxUnit = buyout end
+                local isOwn = (info.containsOwnerItem == true) or (info.containsAccountItem == true)
+                if not isOwn then
+                    buyableQty = buyableQty + q
+                    auctions[#auctions + 1] = {
+                        auctionID = info.auctionID,
+                        buyout = buyout,
+                        qty = q,
+                    }
+                    levels[#levels + 1] = { buyout, q }
+                end
+            end
+        end
+    end
+
+    table.sort(auctions, function(a, b)
+        return (a.buyout or 0) < (b.buyout or 0)
+    end)
+    table.sort(levels, function(a, b)
+        return (a[1] or 0) < (b[1] or 0)
+    end)
+
     local book = {
         levels = levels,
+        auctions = auctions,
         available = totalQty,
+        buyableAvailable = buyableQty,
+        isCommodity = false,
         minUnit = minUnit,
         maxUnit = maxUnit,
         updatedAt = Compat.EpochNow(),
@@ -530,38 +674,127 @@ function AH:StartQuote(itemID, qty, metaCtx, onResult)
         return false
     end
 
+    self:CancelScan()
     self:CancelPendingPurchase()
     local p = {
-        state = "quoting",
+        state = "prequery",
         itemID = itemID,
         qty = qty,
+        requestedQty = qty,
         metaCtx = metaCtx or {},
         onResult = onResult,
+        isItemAuction = false,
     }
     self.pendingPurchase = p
 
     self.purchaseWatchdog = _G.C_Timer.NewTimer(6.0, function()
-        if self.pendingPurchase == p and p.state == "quoting" then
+        if self.pendingPurchase == p and (p.state == "prequery" or p.state == "quoting") then
             local cb = p.onResult
             self:CancelPendingPurchase()
             if cb then cb(false, "TIMEOUT") end
         end
     end)
 
-    local ok = pcall(_G.C_AuctionHouse.StartCommoditiesPurchase, itemID, qty)
+    local book = self.liveBooks[itemID]
+    if self.lastQueriedItemID == itemID and book and (Compat.TimeNow() - (self.lastQueriedAt or 0)) < 8 then
+        self:ContinueQuoteAfterSearch(p, book.isCommodity ~= false)
+        return true
+    end
+
+    if type(_G.C_AuctionHouse.SendSearchQuery) == "function" then
+        local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(itemID))
+            or { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+        local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, COMMODITY_SORTS, false)
+        if ok then
+            return true
+        end
+    end
+
+    self:ContinueQuoteAfterSearch(p, true)
+    return true
+end
+
+function AH:ContinueQuoteAfterSearch(p, isCommodity)
+    if self.pendingPurchase ~= p or p.state ~= "prequery" then return end
+    local book = self.liveBooks[p.itemID]
+
+    if not isCommodity then
+        local best = book and book.auctions and book.auctions[1]
+        if not best or not best.auctionID or not best.buyout then
+            local cb = p.onResult
+            local err = (book and (book.available or 0) > 0) and "ONLY_OWN_AUCTIONS" or "NO_STOCK"
+            self:CancelPendingPurchase()
+            if cb then cb(false, err) end
+            return
+        end
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        p.state = "quoted"
+        p.isItemAuction = true
+        p.auctionID = best.auctionID
+        p.buyoutAmount = best.buyout
+        p.qty = best.qty or 1
+        p.liveUnitPrice = best.buyout
+        p.liveTotalPrice = best.buyout
+        if p.onResult then
+            local cb = p.onResult
+            p.onResult = nil
+            cb(true, p)
+        end
+        return
+    end
+
+    local buyable = (book and book.buyableAvailable) or (book and book.available) or 0
+    if buyable <= 0 then
+        local cb = p.onResult
+        local err = (book and (book.available or 0) > 0) and "ONLY_OWN_AUCTIONS" or "NO_STOCK"
+        self:CancelPendingPurchase()
+        if cb then cb(false, err) end
+        return
+    end
+    if p.qty > buyable then
+        p.qty = buyable
+    end
+
+    p.state = "quoting"
+    local ok = pcall(_G.C_AuctionHouse.StartCommoditiesPurchase, p.itemID, p.qty)
     if not ok then
         local cb = p.onResult
         self:CancelPendingPurchase()
         if cb then cb(false, "START_FAILED") end
-        return false
     end
-    return true
 end
 
 -- MUST only be invoked inside a real hardware click (OnClick)
 function AH:ConfirmPendingPurchase()
     local p = self.pendingPurchase
     if not p or p.state ~= "quoted" then return false end
+    if p.isItemAuction then
+        if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.PlaceBid) == "function") then
+            self:CancelPendingPurchase()
+            return false
+        end
+        p.state = "buying"
+        if self.purchaseWatchdog then
+            self.purchaseWatchdog:Cancel()
+            self.purchaseWatchdog = nil
+        end
+        self.purchaseWatchdog = _G.C_Timer.NewTimer(10.0, function()
+            if self.pendingPurchase == p and p.state == "buying" then
+                self.pendingPurchase = nil
+                self.purchaseWatchdog = nil
+                FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, p.itemID, p.qty, "BUY_TIMEOUT")
+            end
+        end)
+        local ok = pcall(_G.C_AuctionHouse.PlaceBid, p.auctionID, p.buyoutAmount)
+        if not ok then
+            self:CancelPendingPurchase()
+            return false
+        end
+        return true
+    end
     if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.ConfirmCommoditiesPurchase) == "function") then
         self:CancelPendingPurchase()
         return false
