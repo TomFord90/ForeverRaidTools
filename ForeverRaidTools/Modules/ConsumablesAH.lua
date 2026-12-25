@@ -25,6 +25,203 @@ local COMMODITY_SORTS = {
     { sortOrder = 0, reverseSort = false }, -- Price ascending
 }
 
+local ITEM_SORTS = {
+    { sortOrder = 4, reverseSort = false }, -- Buyout ascending
+    { sortOrder = 3, reverseSort = false }, -- Bid ascending
+}
+
+local function GetSortsForItem(self, itemID)
+    local book = self.liveBooks and self.liveBooks[itemID]
+    if book and book.isCommodity == false then
+        return ITEM_SORTS
+    end
+    if FRT.Consumables and type(FRT.Consumables.IsWeaponOil) == "function" and FRT.Consumables.IsWeaponOil(itemID) then
+        return ITEM_SORTS
+    end
+    if _G.C_Item and type(_G.C_Item.GetItemMaxStackSizeByID) == "function" then
+        local ok, maxStack = pcall(_G.C_Item.GetItemMaxStackSizeByID, itemID)
+        if ok and tonumber(maxStack) == 1 then
+            return ITEM_SORTS
+        end
+    end
+    return COMMODITY_SORTS
+end
+
+local function IsAuctionWonSystemMsg(text, itemName)
+    text = Compat.SafeValue(text)
+    if type(text) ~= "string" or text == "" then return false end
+    local matched = false
+    local fmt = _G.ERR_AUCTION_WON_S
+    if type(fmt) == "string" and fmt ~= "" then
+        local pat = fmt:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"):gsub("%%%%s", "(.+)")
+        if text:match("^" .. pat .. "$") or text:match(pat) then
+            matched = true
+        end
+    end
+    if not matched then
+        if text:find("你赢得了对", 1, true) or text:find("won an auction for", 1, true) then
+            matched = true
+        end
+    end
+    if not matched then return false end
+    if itemName and itemName ~= "" and text:find(itemName, 1, true) then
+        return true
+    end
+    return true
+end
+
+local function RemoveCachedAuction(self, itemID, auctionID)
+    self.lastQueriedItemID = nil
+    self.lastQueriedAt = 0
+    if not itemID or not auctionID then return end
+    local book = self.liveBooks and self.liveBooks[itemID]
+    if not book or book.isCommodity ~= false or type(book.auctions) ~= "table" then return end
+    local removed = false
+    for i = #book.auctions, 1, -1 do
+        local a = book.auctions[i]
+        if a and a.auctionID == auctionID then
+            local curQ = tonumber(a.qty) or 1
+            if curQ > 1 then
+                a.qty = curQ - 1
+                if type(book.levels) == "table" and book.levels[i] then
+                    book.levels[i][2] = math.max(0, (tonumber(book.levels[i][2]) or curQ) - 1)
+                end
+            else
+                table.remove(book.auctions, i)
+                if type(book.levels) == "table" and book.levels[i] then
+                    table.remove(book.levels, i)
+                end
+            end
+            removed = true
+            break
+        end
+    end
+    if removed then
+        book.available = math.max(0, (tonumber(book.available) or 0) - 1)
+        book.buyableAvailable = math.max(0, (tonumber(book.buyableAvailable) or 0) - 1)
+    end
+end
+
+local function FinishItemPurchase(self, ok, errReason)
+    local p = self.pendingPurchase
+    if not p or p.state ~= "buying" or not p.isItemAuction then return false end
+    local itemID, qty, aid = p.itemID, p.qty, p.auctionID
+    RemoveCachedAuction(self, itemID, aid)
+    self.pendingPurchase = nil
+    if self.purchaseWatchdog then
+        self.purchaseWatchdog:Cancel()
+        self.purchaseWatchdog = nil
+    end
+    FRT:FireCallback("FRT_PREP_PURCHASE_DONE", ok, itemID, qty, errReason, true)
+    return true
+end
+
+function AH:ClearThrottleQueue()
+    self._throttlePendingFn = nil
+    if self._throttleFallbackTimer then
+        self._throttleFallbackTimer:Cancel()
+        self._throttleFallbackTimer = nil
+    end
+end
+
+local function IsLikelyCommodity(self, itemID)
+    local book = itemID and self.liveBooks and self.liveBooks[itemID]
+    if book then
+        return book.isCommodity == true
+    end
+    if FRT.Consumables and type(FRT.Consumables.IsWeaponOil) == "function" and FRT.Consumables.IsWeaponOil(itemID) then
+        return false
+    end
+    if itemID and _G.C_Item and type(_G.C_Item.GetItemMaxStackSizeByID) == "function" then
+        local ok, maxStack = pcall(_G.C_Item.GetItemMaxStackSizeByID, itemID)
+        if ok and type(maxStack) == "number" then
+            return maxStack > 1
+        end
+    end
+    return false
+end
+
+local function FallbackToPrequery(self, p)
+    if not p or not p.skippedPrequery or self.pendingPurchase ~= p or not self:IsAHOpen() then
+        return false
+    end
+    if not (_G.C_AuctionHouse and type(_G.C_AuctionHouse.SendSearchQuery) == "function") then
+        return false
+    end
+    p.skippedPrequery = false
+    p.state = "prequery"
+    if self.purchaseWatchdog then
+        self.purchaseWatchdog:Cancel()
+        self.purchaseWatchdog = nil
+    end
+    self.purchaseWatchdog = _G.C_Timer.NewTimer(6.0, function()
+        if self.pendingPurchase == p and (p.state == "prequery" or p.state == "quoting") then
+            local cb = p.onResult
+            self:CancelPendingPurchase()
+            if cb then cb(false, "TIMEOUT") end
+        end
+    end)
+    self:RunWhenThrottleReady(function()
+        if self.pendingPurchase ~= p or p.state ~= "prequery" or not self:IsAHOpen() then return end
+        local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(p.itemID))
+            or { itemID = p.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+        local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, GetSortsForItem(self, p.itemID), false)
+        if not ok then
+            local cb = p.onResult
+            self:CancelPendingPurchase()
+            if cb then cb(false, "START_FAILED") end
+        end
+    end)
+    return true
+end
+
+function AH:RunWhenThrottleReady(fn)
+    if type(fn) ~= "function" then return end
+    local ahApi = _G.C_AuctionHouse
+    local ready = true
+    if ahApi and type(ahApi.IsThrottledMessageSystemReady) == "function" then
+        local ok, res = pcall(ahApi.IsThrottledMessageSystemReady)
+        if ok then
+            ready = (res == true)
+        end
+    end
+    if ready then
+        self:ClearThrottleQueue()
+        fn()
+        return
+    end
+    self._throttlePendingFn = fn
+    if self._throttleFallbackTimer then
+        self._throttleFallbackTimer:Cancel()
+        self._throttleFallbackTimer = nil
+    end
+    local function ScheduleCheck(tries)
+        self._throttleFallbackTimer = _G.C_Timer.NewTimer(0.08, function()
+            self._throttleFallbackTimer = nil
+            local pending = self._throttlePendingFn
+            if not pending then return end
+            if not self:IsAHOpen() then
+                self:ClearThrottleQueue()
+                return
+            end
+            local isReady = false
+            if ahApi and type(ahApi.IsThrottledMessageSystemReady) == "function" then
+                local okR, resR = pcall(ahApi.IsThrottledMessageSystemReady)
+                if okR then
+                    isReady = (resR == true)
+                end
+            end
+            if isReady or tries >= 6 then
+                self:ClearThrottleQueue()
+                pending()
+            else
+                ScheduleCheck(tries + 1)
+            end
+        end)
+    end
+    ScheduleCheck(1)
+end
+
 function AH:Init()
     FRT:RegisterEvent("AUCTION_HOUSE_SHOW", function()
         self.isAHOpen = true
@@ -38,6 +235,16 @@ function AH:Init()
         FRT:FireCallback("FRT_PREP_AH_CHANGED", false)
     end)
 
+    FRT:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+        local pending = self._throttlePendingFn
+        if pending then
+            self:ClearThrottleQueue()
+            if self:IsAHOpen() then
+                pending()
+            end
+        end
+    end)
+
     FRT:RegisterEvent("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
         if itemID then
             self:CaptureCommodityBook(itemID)
@@ -49,6 +256,18 @@ function AH:Init()
         end
         if self.scanning and self.scanCurrentID and itemID == self.scanCurrentID then
             self:AdvanceScan()
+        end
+    end)
+
+    FRT:RegisterEvent("ITEM_SEARCH_RESULTS_ADDED", function(_, itemKey)
+        local itemID = itemKey and tonumber(Compat.SafeValue(itemKey.itemID))
+        if itemID then
+            self:CaptureItemBook(itemKey)
+            self.lastQueriedItemID = itemID
+            self.lastQueriedAt = Compat.TimeNow()
+            if self.pendingPurchase and self.pendingPurchase.state == "prequery" and self.pendingPurchase.itemID == itemID then
+                self:ContinueQuoteAfterSearch(self.pendingPurchase, false)
+            end
         end
     end)
 
@@ -67,28 +286,95 @@ function AH:Init()
         end
     end)
 
-    FRT:RegisterEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", function()
+    FRT:RegisterEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
         local p = self.pendingPurchase
         if not p or p.state ~= "buying" or not p.isItemAuction then return end
-        local itemID, qty = p.itemID, p.qty
-        self.pendingPurchase = nil
-        if self.purchaseWatchdog then
-            self.purchaseWatchdog:Cancel()
-            self.purchaseWatchdog = nil
+        if auctionID and p.auctionID and auctionID ~= p.auctionID then return end
+        FinishItemPurchase(self, true, nil)
+    end)
+
+    FRT:RegisterEvent("CHAT_MSG_SYSTEM", function(_, msg)
+        local p = self.pendingPurchase
+        if not p or p.state ~= "buying" or not p.isItemAuction then return end
+        local itemName = (FRT.Consumables and FRT.Consumables.GetItemName) and FRT.Consumables.GetItemName(p.itemID) or nil
+        if IsAuctionWonSystemMsg(msg, itemName) then
+            FinishItemPurchase(self, true, nil)
         end
-        FRT:FireCallback("FRT_PREP_PURCHASE_DONE", true, itemID, qty)
+    end)
+
+    local AUCTION_WON_ENUM = (_G.Enum and _G.Enum.AuctionHouseNotification and _G.Enum.AuctionHouseNotification.AuctionWon) or 2
+    FRT:RegisterEvent("AUCTION_HOUSE_SHOW_NOTIFICATION", function(_, notification)
+        if notification == AUCTION_WON_ENUM then
+            FinishItemPurchase(self, true, nil)
+        end
+    end)
+
+    FRT:RegisterEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(_, notification)
+        if notification == AUCTION_WON_ENUM then
+            FinishItemPurchase(self, true, nil)
+        end
     end)
 
     FRT:RegisterEvent("AUCTION_HOUSE_SHOW_ERROR", function()
         local p = self.pendingPurchase
-        if not p or p.state ~= "buying" or not p.isItemAuction then return end
-        local itemID, qty = p.itemID, p.qty
-        self.pendingPurchase = nil
-        if self.purchaseWatchdog then
-            self.purchaseWatchdog:Cancel()
-            self.purchaseWatchdog = nil
+        if not p then return end
+        if p.state == "buying" and p.isItemAuction then
+            FinishItemPurchase(self, false, "PURCHASE_FAILED")
+        elseif p.state == "prequery" or p.state == "quoting" then
+            if p.state == "quoting" and p.skippedPrequery and FallbackToPrequery(self, p) then
+                return
+            end
+            local cb = p.onResult
+            self:CancelPendingPurchase()
+            if cb then cb(false, "AH_ERROR") end
         end
-        FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, itemID, qty, "PURCHASE_FAILED")
+    end)
+
+    FRT:RegisterEvent("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+        local p = self.pendingPurchase
+        if not p then return end
+        if p.state == "prequery" then
+            p.throttleRetries = (p.throttleRetries or 0) + 1
+            if p.throttleRetries <= 2 and type(_G.C_AuctionHouse.SendSearchQuery) == "function" then
+                self:RunWhenThrottleReady(function()
+                    if self.pendingPurchase == p and p.state == "prequery" and self:IsAHOpen() then
+                        local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(p.itemID))
+                            or { itemID = p.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+                        pcall(_G.C_AuctionHouse.SendSearchQuery, key, GetSortsForItem(self, p.itemID), false)
+                    end
+                end)
+            else
+                local cb = p.onResult
+                self:CancelPendingPurchase()
+                if cb then cb(false, "THROTTLED") end
+            end
+        elseif p.state == "quoting" then
+            p.throttleRetries = (p.throttleRetries or 0) + 1
+            if p.throttleRetries <= 2 and type(_G.C_AuctionHouse.StartCommoditiesPurchase) == "function" then
+                self:RunWhenThrottleReady(function()
+                    if self.pendingPurchase == p and p.state == "quoting" and self:IsAHOpen() then
+                        local ok = pcall(_G.C_AuctionHouse.StartCommoditiesPurchase, p.itemID, p.qty)
+                        if not ok then
+                            local cb = p.onResult
+                            self:CancelPendingPurchase()
+                            if cb then cb(false, "START_FAILED") end
+                        end
+                    end
+                end)
+            else
+                local cb = p.onResult
+                self:CancelPendingPurchase()
+                if cb then cb(false, "THROTTLED") end
+            end
+        elseif p.state == "buying" then
+            local itemID, qty, isItem = p.itemID, p.qty, p.isItemAuction
+            self.pendingPurchase = nil
+            if self.purchaseWatchdog then
+                self.purchaseWatchdog:Cancel()
+                self.purchaseWatchdog = nil
+            end
+            FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, itemID, qty, "THROTTLED", isItem)
+        end
     end)
 
     FRT:RegisterEvent("COMMODITY_PRICE_UPDATED", function(_, newUnitPrice, newTotalPrice)
@@ -111,6 +397,9 @@ function AH:Init()
     FRT:RegisterEvent("COMMODITY_PRICE_UNAVAILABLE", function()
         local p = self.pendingPurchase
         if not p or p.state ~= "quoting" then return end
+        if p.skippedPrequery and FallbackToPrequery(self, p) then
+            return
+        end
         local cb = p.onResult
         self:CancelPendingPurchase()
         if cb then cb(false, "PRICE_UNAVAILABLE") end
@@ -545,6 +834,7 @@ function AH:GetPriceInfo(itemID, neededQty)
 end
 
 function AH:CancelScan()
+    local wasScanning = self.scanning
     self.scanning = false
     self.scanQueue = {}
     self.scanIndex = 0
@@ -555,6 +845,10 @@ function AH:CancelScan()
     end
     self.scanOnProgress = nil
     self.scanOnDone = nil
+    if wasScanning then
+        self:ClearThrottleQueue()
+        FRT:FireCallback("FRT_PREP_SCAN_STOPPED")
+    end
 end
 
 function AH:ScanItems(itemIDs, onProgress, onDone)
@@ -615,15 +909,18 @@ function AH:SendNextScan()
         self.scanOnProgress(self.scanIndex, #self.scanQueue, id)
     end
 
-    local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(id))
-        or { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
-    local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, COMMODITY_SORTS, false)
-    if not ok then
-        self:AdvanceScan()
-        return
-    end
-
     local expectedIdx = self.scanIndex
+    self:RunWhenThrottleReady(function()
+        if not (self.scanning and self.scanIndex == expectedIdx and self:IsAHOpen()) then return end
+        local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(id))
+            or { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+        local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, GetSortsForItem(self, id), false)
+        if not ok then
+            self:AdvanceScan()
+            return
+        end
+    end)
+
     self.scanWatchdog = _G.C_Timer.NewTimer(3.5, function()
         if self.scanning and self.scanIndex == expectedIdx then
             self:AdvanceScan()
@@ -638,7 +935,7 @@ function AH:AdvanceScan()
         self.scanWatchdog = nil
     end
     self.scanCurrentID = nil
-    _G.C_Timer.After(0.25, function()
+    _G.C_Timer.After(0.05, function()
         if self.scanning then
             self:SendNextScan()
         end
@@ -647,13 +944,14 @@ end
 
 -- Safe hardware-event-compliant commodity purchase
 function AH:CancelPendingPurchase()
-    local had = (self.pendingPurchase ~= nil)
+    self:ClearThrottleQueue()
+    local wasCommodity = (self.pendingPurchase ~= nil and not self.pendingPurchase.isItemAuction)
     self.pendingPurchase = nil
     if self.purchaseWatchdog then
         self.purchaseWatchdog:Cancel()
         self.purchaseWatchdog = nil
     end
-    if had and _G.C_AuctionHouse and type(_G.C_AuctionHouse.CancelCommoditiesPurchase) == "function" then
+    if wasCommodity and _G.C_AuctionHouse and type(_G.C_AuctionHouse.CancelCommoditiesPurchase) == "function" then
         pcall(_G.C_AuctionHouse.CancelCommoditiesPurchase)
     end
 end
@@ -687,7 +985,7 @@ function AH:StartQuote(itemID, qty, metaCtx, onResult)
     }
     self.pendingPurchase = p
 
-    self.purchaseWatchdog = _G.C_Timer.NewTimer(6.0, function()
+    self.purchaseWatchdog = _G.C_Timer.NewTimer(8.0, function()
         if self.pendingPurchase == p and (p.state == "prequery" or p.state == "quoting") then
             local cb = p.onResult
             self:CancelPendingPurchase()
@@ -696,18 +994,32 @@ function AH:StartQuote(itemID, qty, metaCtx, onResult)
     end)
 
     local book = self.liveBooks[itemID]
-    if self.lastQueriedItemID == itemID and book and (Compat.TimeNow() - (self.lastQueriedAt or 0)) < 8 then
-        self:ContinueQuoteAfterSearch(p, book.isCommodity ~= false)
+    local canSkipPrequery = false
+    if book then
+        if book.isCommodity == true and (book.buyableAvailable or 0) > 0 and (Compat.EpochNow() - (book.updatedAt or 0)) < 180 then
+            canSkipPrequery = true
+        end
+    elseif IsLikelyCommodity(self, itemID) then
+        canSkipPrequery = true
+    end
+
+    if canSkipPrequery then
+        p.skippedPrequery = true
+        self:ContinueQuoteAfterSearch(p, true)
         return true
     end
 
     if type(_G.C_AuctionHouse.SendSearchQuery) == "function" then
-        local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(itemID))
-            or { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
-        local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, COMMODITY_SORTS, false)
-        if ok then
-            return true
-        end
+        self:RunWhenThrottleReady(function()
+            if self.pendingPurchase ~= p or p.state ~= "prequery" or not self:IsAHOpen() then return end
+            local key = (_G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(itemID))
+                or { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+            local ok = pcall(_G.C_AuctionHouse.SendSearchQuery, key, GetSortsForItem(self, itemID), false)
+            if not ok then
+                self:ContinueQuoteAfterSearch(p, true)
+            end
+        end)
+        return true
     end
 
     self:ContinueQuoteAfterSearch(p, true)
@@ -735,7 +1047,7 @@ function AH:ContinueQuoteAfterSearch(p, isCommodity)
         p.isItemAuction = true
         p.auctionID = best.auctionID
         p.buyoutAmount = best.buyout
-        p.qty = best.qty or 1
+        p.qty = 1
         p.liveUnitPrice = best.buyout
         p.liveTotalPrice = best.buyout
         if p.onResult then
@@ -746,25 +1058,46 @@ function AH:ContinueQuoteAfterSearch(p, isCommodity)
         return
     end
 
-    local buyable = (book and book.buyableAvailable) or (book and book.available) or 0
-    if buyable <= 0 then
+    if book then
+        local buyable = book.buyableAvailable or book.available or 0
+        if buyable <= 0 then
+            local cb = p.onResult
+            local err = ((book.available or 0) > 0) and "ONLY_OWN_AUCTIONS" or "NO_STOCK"
+            self:CancelPendingPurchase()
+            if cb then cb(false, err) end
+            return
+        end
+        if p.qty > buyable then
+            p.qty = buyable
+        end
+    elseif not p.skippedPrequery then
         local cb = p.onResult
-        local err = (book and (book.available or 0) > 0) and "ONLY_OWN_AUCTIONS" or "NO_STOCK"
         self:CancelPendingPurchase()
-        if cb then cb(false, err) end
+        if cb then cb(false, "NO_STOCK") end
         return
-    end
-    if p.qty > buyable then
-        p.qty = buyable
     end
 
     p.state = "quoting"
-    local ok = pcall(_G.C_AuctionHouse.StartCommoditiesPurchase, p.itemID, p.qty)
-    if not ok then
-        local cb = p.onResult
-        self:CancelPendingPurchase()
-        if cb then cb(false, "START_FAILED") end
+    if self.purchaseWatchdog then
+        self.purchaseWatchdog:Cancel()
+        self.purchaseWatchdog = nil
     end
+    self.purchaseWatchdog = _G.C_Timer.NewTimer(6.0, function()
+        if self.pendingPurchase == p and p.state == "quoting" then
+            local cb = p.onResult
+            self:CancelPendingPurchase()
+            if cb then cb(false, "TIMEOUT") end
+        end
+    end)
+    self:RunWhenThrottleReady(function()
+        if self.pendingPurchase ~= p or p.state ~= "quoting" or not self:IsAHOpen() then return end
+        local ok = pcall(_G.C_AuctionHouse.StartCommoditiesPurchase, p.itemID, p.qty)
+        if not ok then
+            local cb = p.onResult
+            self:CancelPendingPurchase()
+            if cb then cb(false, "START_FAILED") end
+        end
+    end)
 end
 
 -- MUST only be invoked inside a real hardware click (OnClick)
@@ -790,7 +1123,10 @@ function AH:ConfirmPendingPurchase()
         end)
         local ok = pcall(_G.C_AuctionHouse.PlaceBid, p.auctionID, p.buyoutAmount)
         if not ok then
+            local itemID, qty, aid = p.itemID, p.qty, p.auctionID
+            RemoveCachedAuction(self, itemID, aid)
             self:CancelPendingPurchase()
+            FRT:FireCallback("FRT_PREP_PURCHASE_DONE", false, itemID, qty, "BID_FAILED", true)
             return false
         end
         return true
@@ -834,6 +1170,100 @@ local function BuildSearchString(name, need)
         return table.concat({ quoted, "", "", "", "", "", "", "", "", "", "", "#", "", tostring(need) }, ";")
     end
     return quoted
+end
+
+function AH:RunDiagnostic(itemID)
+    itemID = tonumber(itemID) or (self.pendingPurchase and self.pendingPurchase.itemID) or 20750
+    local p = self.pendingPurchase
+    local b = self.liveBooks and self.liveBooks[itemID]
+    Compat.Print(string.format(
+        "AHDIAG item=%d | ahOpen=%s | pend=%s(%s) isItem=%s aid=%s bo=%s qty=%s",
+        itemID,
+        tostring(self:IsAHOpen()),
+        tostring(p and p.state),
+        tostring(p and p.itemID),
+        tostring(p and p.isItemAuction),
+        tostring(p and p.auctionID),
+        tostring(p and p.buyoutAmount),
+        tostring(p and p.qty)
+    ))
+    local maxStack = (_G.C_Item and type(_G.C_Item.GetItemMaxStackSizeByID) == "function")
+        and select(2, pcall(_G.C_Item.GetItemMaxStackSizeByID, itemID)) or nil
+    local ilvl = (_G.C_Item and type(_G.C_Item.GetDetailedItemLevelInfo) == "function")
+        and select(2, pcall(_G.C_Item.GetDetailedItemLevelInfo, itemID)) or nil
+    local key = (_G.C_AuctionHouse and _G.C_AuctionHouse.MakeItemKey and _G.C_AuctionHouse.MakeItemKey(itemID))
+        or { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+    local ki = (_G.C_AuctionHouse and _G.C_AuctionHouse.GetItemKeyInfo)
+        and select(2, pcall(_G.C_AuctionHouse.GetItemKeyInfo, key)) or nil
+    Compat.Print(string.format(
+        "AHDIAG key: stack=%s ilvl=%s isComm=%s | book: isComm=%s avail=%s buyAvail=%s auctN=%s",
+        tostring(maxStack),
+        tostring(ilvl),
+        tostring(ki and ki.isCommodity),
+        tostring(b and b.isCommodity),
+        tostring(b and b.available),
+        tostring(b and b.buyableAvailable),
+        tostring(b and b.auctions and #b.auctions or 0)
+    ))
+    if not self:IsAHOpen() then
+        Compat.Print("AHDIAG: 请先打开拍卖行再运行 /frt ahdiag " .. tostring(itemID))
+        return
+    end
+    if self._diagFrame then
+        self._diagFrame:UnregisterAllEvents()
+    else
+        self._diagFrame = CreateFrame("Frame")
+    end
+    local f = self._diagFrame
+    local evs = {
+        "ITEM_SEARCH_RESULTS_UPDATED",
+        "ITEM_SEARCH_RESULTS_ADDED",
+        "COMMODITY_SEARCH_RESULTS_UPDATED",
+        "AUCTION_HOUSE_PURCHASE_COMPLETED",
+        "AUCTION_HOUSE_SHOW_ERROR",
+        "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED",
+        "AUCTION_HOUSE_SHOW_NOTIFICATION",
+        "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
+        "COMMODITY_PRICE_UPDATED",
+        "COMMODITY_PRICE_UNAVAILABLE",
+    }
+    for i = 1, #evs do f:RegisterEvent(evs[i]) end
+    f:SetScript("OnEvent", function(_, e, a, arg2)
+        local nid = (type(a) == "table") and a.itemID or a
+        local n, bo1, own1
+        if type(a) == "table" and _G.C_AuctionHouse and _G.C_AuctionHouse.GetNumItemSearchResults then
+            n = select(2, pcall(_G.C_AuctionHouse.GetNumItemSearchResults, a))
+            if type(n) == "number" and n > 0 then
+                local r1 = select(2, pcall(_G.C_AuctionHouse.GetItemSearchResultInfo, a, 1))
+                bo1 = r1 and r1.buyoutAmount
+                own1 = r1 and r1.containsOwnerItem
+            end
+        elseif type(a) == "number" and _G.C_AuctionHouse and _G.C_AuctionHouse.GetNumCommoditySearchResults then
+            n = select(2, pcall(_G.C_AuctionHouse.GetNumCommoditySearchResults, a))
+        end
+        Compat.Print(string.format(
+            "AHDIAG EV=%s id=%s ilvl=%s n=%s bo1=%s own=%s arg2=%s",
+            tostring(e),
+            tostring(nid),
+            tostring(type(a) == "table" and a.itemLevel or "-"),
+            tostring(n),
+            tostring(bo1),
+            tostring(own1),
+            tostring(arg2)
+        ))
+    end)
+    if _G.C_Timer and _G.C_Timer.After then
+        _G.C_Timer.After(8, function()
+            if self._diagFrame == f then
+                f:UnregisterAllEvents()
+                Compat.Print("AHDIAG END (item=" .. tostring(itemID) .. ")")
+            end
+        end)
+    end
+    if _G.C_AuctionHouse and type(_G.C_AuctionHouse.SendSearchQuery) == "function" then
+        Compat.Print("AHDIAG: 正在监听 8s 并发送查询（可在 8s 内点一次购买/确认）...")
+        pcall(_G.C_AuctionHouse.SendSearchQuery, key, GetSortsForItem(self, itemID), false)
+    end
 end
 
 function AH:ExportShoppingList(listName, entries)

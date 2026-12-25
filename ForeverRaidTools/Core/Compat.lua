@@ -82,26 +82,75 @@ function Compat.IsLeaderOrAssist()
     return false
 end
 
+local cachedNormRealm
+local cachedMyRealm
+local normNameCache = {}
+local normNameCacheCount = 0
+
+local function GetCleanNormRealm()
+    if cachedNormRealm == nil and type(_G.GetNormalizedRealmName) == "function" then
+        local nr = Compat.SafeValue(_G.GetNormalizedRealmName())
+        if type(nr) == "string" and nr ~= "" then
+            cachedNormRealm = nr:gsub("[%s%-']+", ""):lower()
+        end
+    end
+    return cachedNormRealm
+end
+
+local function GetCleanMyRealm()
+    if cachedMyRealm == nil and type(_G.GetRealmName) == "function" then
+        local mr = Compat.SafeValue(GetRealmName())
+        if type(mr) == "string" and mr ~= "" then
+            cachedMyRealm = mr:gsub("[%s%-']+", ""):lower()
+        end
+    end
+    return cachedMyRealm
+end
+
 function Compat.NormalizeName(name)
     name = Compat.SafeValue(name)
     if type(name) ~= "string" or name == "" then return nil end
+    local cached = normNameCache[name]
+    if cached ~= nil then
+        return cached
+    end
+    -- Fast path: no leading/trailing space and no realm separator
+    if not name:find("-", 1, true) and not name:find("^%s") and not name:find("%s$") then
+        if normNameCacheCount >= 512 then
+            wipe(normNameCache)
+            normNameCacheCount = 0
+        end
+        normNameCache[name] = name
+        normNameCacheCount = normNameCacheCount + 1
+        return name
+    end
     -- Trim whitespace
-    name = name:match("^%s*(.-)%s*$")
-    if name == "" then return nil end
+    local trimmed = name:match("^%s*(.-)%s*$")
+    if trimmed == "" then return nil end
+    local result = trimmed
     -- Strip same-realm suffix if present
-    local short, realm = name:match("^([^%-]+)%-(.+)$")
+    local short, realm = trimmed:match("^([^%-]+)%-(.+)$")
     if short and realm then
-        local myRealm = Compat.SafeValue(GetRealmName())
-        if myRealm and myRealm ~= "" then
-            local cleanMy = myRealm:gsub("%s+", "")
-            local cleanR = realm:gsub("%s+", "")
-            if cleanR == cleanMy then
-                return short
+        local cleanR = realm:gsub("[%s%-']+", ""):lower()
+        local cleanNorm = GetCleanNormRealm()
+        if cleanNorm and cleanR == cleanNorm then
+            result = short
+        else
+            local cleanMy = GetCleanMyRealm()
+            if cleanMy and cleanR == cleanMy then
+                result = short
+            else
+                result = short .. "-" .. realm
             end
         end
-        return short .. "-" .. realm
     end
-    return name
+    if normNameCacheCount >= 512 then
+        wipe(normNameCache)
+        normNameCacheCount = 0
+    end
+    normNameCache[name] = result
+    normNameCacheCount = normNameCacheCount + 1
+    return result
 end
 
 function Compat.ShortName(name)

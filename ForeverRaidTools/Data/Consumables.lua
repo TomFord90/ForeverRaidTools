@@ -61,10 +61,9 @@ local ITEMS = {
     [250343] = { id = 250343, nameZH = "自然能量药剂",     nameEN = "Elixir of Nature Power",         cat = "elixir", noteZH = "+40自然法伤(1h)", noteEN = "+40 Nature SP (1h)" },
     [17708]  = { id = 17708,  nameZH = "冰霜之力药剂",     nameEN = "Elixir of Frost Power",          cat = "elixir", noteZH = "+15冰霜法伤(1h)", noteEN = "+15 Frost SP (1h)" },
     [6373]   = { id = 6373,   nameZH = "火力药剂",         nameEN = "Elixir of Firepower",            cat = "elixir", noteZH = "+10火焰法伤(1h)", noteEN = "+10 Fire SP (1h)" },
-    [250335] = { id = 250335, nameZH = "强效坚韧药剂",     nameEN = "Elixir of Greater Fortitude",    cat = "elixir", noteZH = "耐力/生命值(缺牧师韧时生效)", noteEN = "Stamina/HP (when missing Fortitude)" },
-    [250337] = { id = 250337, nameZH = "夜枭药剂",         nameEN = "Elixir of the Owl",              cat = "elixir", noteZH = "+25智力 +2%爆击(缺法师智力时生效)", noteEN = "+25 Int +2% Crit (when missing Int)" },
-    [250338] = { id = 250338, nameZH = "先知药剂",         nameEN = "Elixir of Sages",                cat = "elixir", statGroup = "elixir_spi_crit", noteZH = "+25精神 +2%爆击(缺牧师精神时生效)", noteEN = "+25 Spirit +2% Crit (when missing Spirit)" },
-    [250348] = { id = 250348, nameZH = "巨鲸药剂",         nameEN = "Elixir of the Whale",            cat = "elixir", statGroup = "elixir_spi_crit", noteZH = "+25精神 +2%爆击(1h)", noteEN = "+25 Spirit +2% Crit (1h)" },
+    [250337] = { id = 250337, nameZH = "夜枭药剂",         nameEN = "Elixir of the Owl",              cat = "elixir", noteZH = "+25智力 +2%爆击(1h, 与先知/巨鲸互斥)", noteEN = "+25 Int +2% Crit (1h, conflicts with Sages/Whale)" },
+    [250338] = { id = 250338, nameZH = "先知药剂",         nameEN = "Elixir of Sages",                cat = "elixir", statGroup = "elixir_spi_crit", noteZH = "+25精神 +2%爆击(1h, 与夜枭互斥)", noteEN = "+25 Spirit +2% Crit (1h, conflicts with Owl)" },
+    [250348] = { id = 250348, nameZH = "巨鲸药剂",         nameEN = "Elixir of the Whale",            cat = "elixir", statGroup = "elixir_spi_crit", noteZH = "+25精神 +2%爆击(1h, 与夜枭互斥)", noteEN = "+25 Spirit +2% Crit (1h, conflicts with Owl)" },
     [13445]  = { id = 13445,  nameZH = "超强防御药剂",     nameEN = "Elixir of Superior Defense",     cat = "elixir", noteZH = "+450护甲(1h)", noteEN = "+450 Armor (1h)" },
     [20007]  = { id = 20007,  nameZH = "魔血药剂",         nameEN = "Mageblood Potion",               cat = "elixir", noteZH = "+12五回(1h)", noteEN = "+12 MP5 (1h)" },
 
@@ -181,8 +180,54 @@ Consumables.AMMO_OPTIONS = {
 Consumables.MISSING_BUFF_ELIXIRS = {
     { key = "spirit",    itemID = 250338, labelZH = "缺精神 (先知药剂)", labelEN = "No Spirit (Sages)",   badgeZH = "缺精神补剂", badgeEN = "No Spirit", providerClass = "PRIEST" },
     { key = "intellect", itemID = 250337, labelZH = "缺智力 (夜枭药剂)", labelEN = "No Int (Owl)",        badgeZH = "缺智力补剂", badgeEN = "No Int",    providerClass = "MAGE" },
-    { key = "stamina",   itemID = 250335, labelZH = "缺耐力 (强效坚韧)", labelEN = "No Stam (Fortitude)", badgeZH = "缺耐力补剂", badgeEN = "No Stam",   providerClass = "PRIEST" },
+    { key = "stamina",   itemID = 250329, labelZH = "缺耐力 (密集阵药剂)", labelEN = "No Stam (Phalanx)", badgeZH = "密集阵", badgeEN = "Phalanx", providerClass = "PRIEST" },
 }
+
+Consumables.CRIT_ELIXIR_OPTIONS = {
+    { id = 13452,  kind = "phys",   tagZH = "+25敏+2%暴", tagEN = "+25 Agi +2% Crit" },
+    { id = 250351, kind = "phys",   tagZH = "+25力+2%暴", tagEN = "+25 Str +2% Crit" },
+    { id = 250337, kind = "caster", tagZH = "+25智+2%暴", tagEN = "+25 Int +2% Crit" },
+    { id = 250338, kind = "spirit", tagZH = "+25精+2%暴", tagEN = "+25 Spi +2% Crit" },
+    { id = 250348, kind = "spirit", tagZH = "+25精+2%暴", tagEN = "+25 Spi +2% Crit" },
+}
+
+local CRIT_ELIXIR_LOOKUP = {}
+for i = 1, #Consumables.CRIT_ELIXIR_OPTIONS do
+    CRIT_ELIXIR_LOOKUP[Consumables.CRIT_ELIXIR_OPTIONS[i].id] = true
+end
+
+Consumables.MUTUAL_EXCLUSION_GROUPS = {
+    {
+        key = "owl_sages",
+        labelZH = "夜枭与先知/巨鲸药剂互斥（同时喝会互相顶掉）",
+        labelEN = "Elixir of the Owl and Sages/Whale are mutually exclusive",
+        items = { [250337] = true, [250338] = true, [250348] = true },
+    },
+}
+
+function Consumables.GetMutualExclusionGroup(itemID)
+    if not itemID then return nil end
+    for i = 1, #Consumables.MUTUAL_EXCLUSION_GROUPS do
+        local grp = Consumables.MUTUAL_EXCLUSION_GROUPS[i]
+        if grp.items and grp.items[itemID] then
+            return grp
+        end
+    end
+    return nil
+end
+
+function Consumables.FindMutuallyExclusiveConflict(itemID, list)
+    if not itemID or type(list) ~= "table" then return nil end
+    local grp = Consumables.GetMutualExclusionGroup(itemID)
+    if not grp then return nil end
+    for i = 1, #list do
+        local e = list[i]
+        if e and e.enabled ~= false and e.itemID and e.itemID ~= itemID and grp.items[e.itemID] then
+            return e.itemID, grp, i
+        end
+    end
+    return nil
+end
 
 local OIL_LOOKUP = {}
 for i = 1, #Consumables.WEAPON_OIL_OPTIONS do
@@ -349,6 +394,22 @@ function Consumables.GetRowSwitchOptions(itemID, specKey)
 
     if Consumables.IsWeaponStone(itemID) then
         return "stone", Consumables.WEAPON_STONE_OPTIONS
+    end
+
+    if CRIT_ELIXIR_LOOKUP[itemID] then
+        local isCasterOrHealer = Consumables.IsHealerSpec(specKey) or (specKey ~= nil and CASTER_SPECS[specKey] == true) or (specKey == "PALADIN_PROT")
+        local out = {}
+        for i = 1, #Consumables.CRIT_ELIXIR_OPTIONS do
+            local opt = Consumables.CRIT_ELIXIR_OPTIONS[i]
+            local match = isCasterOrHealer and (opt.kind == "caster" or opt.kind == "spirit") or (opt.kind == "phys")
+            if match then out[#out + 1] = opt end
+        end
+        for i = 1, #Consumables.CRIT_ELIXIR_OPTIONS do
+            local opt = Consumables.CRIT_ELIXIR_OPTIONS[i]
+            local match = isCasterOrHealer and (opt.kind == "caster" or opt.kind == "spirit") or (opt.kind == "phys")
+            if not match then out[#out + 1] = opt end
+        end
+        return "crit_elixir", out
     end
 
     if meta.cat == "ammo" then
@@ -871,7 +932,8 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     if specKey == "WARRIOR_PROT" then
         Flask(274275, 13510)
         Add(list, seen, 250329, t.elixir, true)
-        Add(list, seen, 250351, t.elixir, true)
+        Add(list, seen, 13452, t.elixir, true)
+        Add(list, seen, 9206, t.elixir, true)
         Add(list, seen, 246948, t.elixir, true)
         Add(list, seen, 250068, t.food, true)
         WeaponBuff(18262, t.stone)
@@ -892,6 +954,7 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     elseif specKey == "PALADIN_PROT" then
         Flask(13510, 13510)
         Add(list, seen, 250329, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
         Add(list, seen, 21546, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
@@ -904,7 +967,9 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     elseif specKey == "SHAMAN_TANK" then
         Flask(274275, 13510)
         Add(list, seen, 250329, t.elixir, true)
-        Add(list, seen, 250351, t.elixir, true)
+        Add(list, seen, 13452, t.elixir, true)
+        Add(list, seen, 9206, t.elixir, true)
+        Add(list, seen, 246948, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 250068, t.food, true)
         Add(list, seen, 13455, t.potion_main, true)
@@ -916,8 +981,14 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     elseif specKey == "PALADIN_HOLY" or specKey == "PRIEST_DISC" or specKey == "PRIEST_HOLY"
         or specKey == "SHAMAN_REST" or specKey == "DRUID_REST" then
         Flask(274276, 13511)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 250333, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
+        if specKey == "PALADIN_HOLY" or specKey == "SHAMAN_REST" then
+            Add(list, seen, 250337, t.elixir, true)
+        else
+            Add(list, seen, 250338, t.elixir, true)
+        end
         Add(list, seen, 249870, t.food, true)
         WeaponBuff(20747, t.oil)
         Add(list, seen, 13444, t.potion_main, true)
@@ -928,6 +999,7 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     -- 3. Melee Physical DPS
     elseif specKey == "WARRIOR_FURY" or specKey == "WARRIOR_ARMS" then
         Flask(274274, 13510)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13452, t.elixir, true)
         Add(list, seen, 9206, t.elixir, true)
         Add(list, seen, 246948, t.elixir, true)
@@ -938,6 +1010,7 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 3387, t.potion_emerg, true)
     elseif specKey == "ROGUE_COMBAT" or specKey == "ROGUE_ASSA" or specKey == "ROGUE_SUB" then
         Flask(274274, 13510)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13452, t.elixir, true)
         Add(list, seen, 246948, t.elixir, true)
         Add(list, seen, 9206, t.elixir, true)
@@ -949,6 +1022,7 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 3387, t.potion_emerg, true)
     elseif specKey == "DRUID_CAT" then
         Flask(274274, 13510)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13452, t.elixir, true)
         Add(list, seen, 9206, t.elixir, true)
         Add(list, seen, 246948, t.elixir, true)
@@ -958,7 +1032,9 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 20520, t.rune, true)
     elseif specKey == "PALADIN_RET" then
         Flask(274274, 13512)
-        Add(list, seen, 250351, t.elixir, true)
+        Add(list, seen, 250329, t.elixir, true)
+        Add(list, seen, 13452, t.elixir, true)
+        Add(list, seen, 9206, t.elixir, true)
         Add(list, seen, 246948, t.elixir, true)
         Add(list, seen, 21546, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
@@ -969,7 +1045,9 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 20520, t.rune, true)
     elseif specKey == "SHAMAN_ENH" then
         Flask(274274, 13510)
-        Add(list, seen, 250351, t.elixir, true)
+        Add(list, seen, 250329, t.elixir, true)
+        Add(list, seen, 13452, t.elixir, true)
+        Add(list, seen, 9206, t.elixir, true)
         Add(list, seen, 246948, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 250070, t.food, true)
@@ -980,6 +1058,7 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     -- 4. Hunters (Bow/Crossbow vs Gun auto-detection)
     elseif specKey == "HUNTER_BM" or specKey == "HUNTER_MM" or specKey == "HUNTER_SURV" then
         Flask(274274, 13510)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13452, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         if specKey == "HUNTER_SURV" then
@@ -1010,7 +1089,9 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     -- 5. Casters
     elseif specKey == "MAGE_ARCANE" then
         Flask(274276, 13512)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 13935, t.food, true)
         WeaponBuff(20750, t.oil)
@@ -1019,8 +1100,10 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 20520, t.rune, true)
     elseif specKey == "MAGE_FIRE" then
         Flask(274274, 13512)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
         Add(list, seen, 6373, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 13935, t.food, true)
         WeaponBuff(20750, t.oil)
@@ -1029,8 +1112,10 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 20520, t.rune, true)
     elseif specKey == "MAGE_FROST" then
         Flask(274276, 13512)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
         Add(list, seen, 17708, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 13935, t.food, true)
         WeaponBuff(20750, t.oil)
@@ -1039,8 +1124,10 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 20520, t.rune, true)
     elseif specKey == "WARLOCK_AFF" or specKey == "WARLOCK_DEMO" or specKey == "WARLOCK_DESTRO" then
         Flask(274274, 13512)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
         Add(list, seen, 9264, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 13935, t.food, true)
         WeaponBuff(20750, t.oil)
         Add(list, seen, 250937, t.potion_main, true)
@@ -1048,8 +1135,10 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 3387, t.potion_emerg, true)
     elseif specKey == "PRIEST_SHADOW" then
         Flask(274276, 13512)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
         Add(list, seen, 9264, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 13935, t.food, true)
         WeaponBuff(20750, t.oil)
@@ -1058,19 +1147,20 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
         Add(list, seen, 20520, t.rune, true)
     elseif specKey == "DRUID_BALANCE" or specKey == "SHAMAN_ELE" then
         Flask(274274, 13512)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 13454, t.elixir, true)
         Add(list, seen, 250343, t.elixir, true)
+        Add(list, seen, 250337, t.elixir, true)
         Add(list, seen, 250341, t.elixir, true)
         Add(list, seen, 13935, t.food, true)
-        if specKey == "DRUID_BALANCE" then
-            WeaponBuff(20750, t.oil)
-        end
+        WeaponBuff(20750, t.oil)
         Add(list, seen, 250937, t.potion_burst, true)
         Add(list, seen, 13444, t.potion_main, true)
         Add(list, seen, 20520, t.rune, true)
     else
         -- Safe fallback
         Flask(274274, 13510)
+        Add(list, seen, 250329, t.elixir, true)
         Add(list, seen, 250068, t.food, true)
         Add(list, seen, 13446, t.potion_emerg, true)
     end
@@ -1106,7 +1196,7 @@ function Consumables.BuildSpecEntries(specKey, tierKey, raidKey, opts)
     if type(opts.missingBuffs) == "table" then
         for i = 1, #Consumables.MISSING_BUFF_ELIXIRS do
             local def = Consumables.MISSING_BUFF_ELIXIRS[i]
-            if opts.missingBuffs[def.key] and not seen[def.itemID] then
+            if opts.missingBuffs[def.key] and not seen[def.itemID] and not Consumables.FindMutuallyExclusiveConflict(def.itemID, list) then
                 seen[def.itemID] = true
                 list[#list + 1] = {
                     itemID = def.itemID,
@@ -1156,6 +1246,10 @@ function Consumables.GetItemRowWarnings(itemID, ctx)
 
     if meta.zoneOnly == "hyjal_deep" and ctx.raidKey == "onyxia" then
         tags[#tags + 1] = P("仅海山/深穴", "Hyjal/Deep")
+    end
+
+    if ctx.workingList and ctx.entryEnabled ~= false and Consumables.FindMutuallyExclusiveConflict(itemID, ctx.workingList) then
+        tags[#tags + 1] = P("互斥会顶掉", "Conflicts")
     end
 
     if #tags == 0 then return nil end
@@ -1245,20 +1339,13 @@ function Consumables.EvaluatePurchaseRestrictions(itemID, buyQty, ctx)
         end
     end
 
-    -- Group buff coverage check (warn if buying a redundant missing-buff elixir)
-    if ctx.groupBuffs and ctx.groupBuffs.inGroup then
-        if (itemID == 250338 or itemID == 250348) and ctx.groupBuffs.hasPriest then
-            AddWarn("BUFF_ALREADY_COVERED",
-                "当前团队已有牧师提供精神 Buff，此药剂的精神属性将被覆盖。",
-                "Your group already has a Priest providing Spirit buff.")
-        elseif itemID == 250337 and ctx.groupBuffs.hasMage then
-            AddWarn("BUFF_ALREADY_COVERED",
-                "当前团队已有法师提供智力 Buff，此药剂的智力属性将被覆盖。",
-                "Your group already has a Mage providing Intellect buff.")
-        elseif itemID == 250335 and ctx.groupBuffs.hasPriest then
-            AddWarn("BUFF_ALREADY_COVERED",
-                "当前团队已有牧师提供耐力 Buff，请确认是否仍需购买。",
-                "Your group already has a Priest providing Fortitude buff.")
+    -- Note: Phalanx/Owl/Sages/Whale are default core elixirs regardless of raid buffs
+    if ctx.workingList then
+        local conflictID = Consumables.FindMutuallyExclusiveConflict(itemID, ctx.workingList)
+        if conflictID then
+            AddWarn("MUTUAL_EXCLUSION_CONFLICT",
+                "【" .. Consumables.GetItemName(itemID) .. "】与清单中已勾选的【" .. Consumables.GetItemName(conflictID) .. "】互斥，同时使用会互相顶掉，请只保留一种。",
+                "[" .. Consumables.GetItemName(itemID) .. "] conflicts with checked [" .. Consumables.GetItemName(conflictID) .. "] and they overwrite each other.")
         end
     end
 

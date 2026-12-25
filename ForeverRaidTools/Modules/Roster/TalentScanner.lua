@@ -435,6 +435,7 @@ function TalentScanner:Init()
     end)
 
     FRT:RegisterEvent("GROUP_ROSTER_UPDATE", function()
+        if FRT.GroupSorter and FRT.GroupSorter:IsSorting() then return end
         if FRT.DB and FRT.DB.global and FRT.DB.global.specRules and FRT.DB.global.specRules.autoScanOnRosterChange then
             if self._rosterTimer then self._rosterTimer:Cancel() end
             self._rosterTimer = C_Timer.NewTimer(2.0, function()
@@ -444,7 +445,12 @@ function TalentScanner:Init()
                 end
             end)
         end
-        FRT:FireCallback("FRT_ROSTER_CHANGED")
+        if self._rosterCbTimer then self._rosterCbTimer:Cancel() end
+        self._rosterCbTimer = C_Timer.NewTimer(0.2, function()
+            self._rosterCbTimer = nil
+            if FRT.GroupSorter and FRT.GroupSorter:IsSorting() then return end
+            FRT:FireCallback("FRT_ROSTER_CHANGED")
+        end)
     end)
 
     FRT:RegisterEvent("TRAIT_CONFIG_UPDATED", function()

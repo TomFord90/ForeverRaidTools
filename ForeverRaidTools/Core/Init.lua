@@ -2,7 +2,7 @@ local addonName, FRT = ...
 
 _G.ForeverRaidTools = FRT
 FRT.name = addonName or "ForeverRaidTools"
-FRT.version = "0.3.1"
+FRT.version = "0.3.3"
 FRT.modules = FRT.modules or {}
 
 local Compat = FRT.Compat
@@ -137,6 +137,10 @@ local function HandleSlash(msg)
         if FRT.MainFrame then FRT.MainFrame:ShowPage("fightlog") end
     elseif cmd == "prep" or cmd == "consumables" or cmd == "ah" or cmd == "buy" then
         if FRT.MainFrame then FRT.MainFrame:ShowPage("prep") end
+    elseif cmd == "ahdiag" then
+        if FRT.ConsumablesAH and FRT.ConsumablesAH.RunDiagnostic then
+            FRT.ConsumablesAH:RunDiagnostic(tonumber(rest))
+        end
     elseif cmd == "pull" then
         local sec = tonumber(rest) or (FRT.DB and FRT.DB.global and FRT.DB.global.marksBar and FRT.DB.global.marksBar.pullSeconds) or 10
         if _G.C_PartyInfo and type(_G.C_PartyInfo.DoCountdown) == "function" then

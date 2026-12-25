@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.3 (2026-12-26)
+
+### Improved
+- **Fast Commodity Queue Buying & Hover Scroll (`Modules/ConsumablesAH.lua`, `Modules/ConsumablesUI.lua`)**: Likely commodities skip redundant pre-queries and quote directly with automatic fallback to search on error/unavailable, paired with `0.08s` throttle polling, shorter scan/advance delays, hover mouse-wheel rapid buying on the Queue Buy button (respecting Blizzard's 1-hardware-event rule and high-price risk modal), and `/frt ahdiag [itemID]`.
+- **29-Spec Default Consumables Upgrade (`Data/Consumables.lua`)**: Replaced Elixir of Greater Fortitude with **Elixir of Phalanx (`250329`)** across all 29 specs (no false overwrite warnings). Added default 2% crit elixirs across all specs (Owl for casters/Prot/Holy Pal/Resto Sham, Sages price-compared with Whale for Priest/Resto Druid, Mongoose + Giants for physical/tanks, Distilled Firewater for Prot War/Tank Sham, Wizard Oil for Ele Sham) with inline switching, and protected core elixirs from being removed by Missing Buff toggles.
+
+### Fixed
+- **Non-Commodity Weapon Oil Buyouts (`Modules/ConsumablesAH.lua`, `Modules/ConsumablesUI.lua`)**: Added `CHAT_MSG_SYSTEM` (`ERR_AUCTION_WON_S`) and `AUCTION_HOUSE_SHOW_NOTIFICATION` / `FORMATTED_NOTIFICATION` confirmation signals, fixed `PlaceBid` recording `qty = 1`, removed sold `auctionID`s to force fresh buyout-ascending queries, submitted `PlaceBid` before hiding the modal, and skipped `CancelCommoditiesPurchase` for non-commodities.
+- **Commodity Throttle Handling & Elixir Mutual Exclusivity (`Modules/ConsumablesAH.lua`, `Modules/ConsumablesUI.lua`, `Data/Consumables.lua`)**: Gated requests on `IsThrottledMessageSystemReady` / `AUCTION_HOUSE_THROTTLED_SYSTEM_READY` with up to 2 automatic retries, restored the `Scan AH` label when interrupted by Queue Buy, enforced Owl vs Sages/Whale mutual exclusivity, and removed false `BUFF_ALREADY_COVERED` warnings for Owl/Sages/Whale.
+
+### Performance
+- **Idle & Raid Sorting FPS (`Core/Compat.lua`, `Modules/Roster/GroupSorter.lua`, `Modules/Roster/TalentScanner.lua`, `Modules/InviteTool.lua`, `Modules/RaidCheck.lua`)**: Cached realm normalization and up to 512 name lookups in `Compat.NormalizeName`; added `GroupSorter:IsSorting()`; skipped duplicate `TalentScanner` scans during sorting and coalesced roster callbacks (`_rosterCbTimer`); cached `InviteTool._guildRankMap` and added `ScheduleAutoPromote(0.4)`; short-circuited `RaidCheck` `UNIT_AURA`/`UNIT_CONNECTION` when hidden or pending refresh and attached the popup `OnUpdate` ticker only during active ready checks.
+
+## v0.3.2 (2026-12-24)
+
+### Fixed
+- **On-Demand Raid Conversion (`Modules/InviteTool.lua`)**: Renamed **Auto Convert to Raid** to **Auto Convert to Raid (>5)** and stopped blindly converting normal 5-player parties or groups inside 5-man dungeons (`GetInstanceInfo()` `"party"`).
+- **Queued 6th-Member Invites & Battle.net Whisper (`Modules/InviteTool.lua`)**: Added outgoing invite hooks (`C_PartyInfo.InviteUnit`, `InviteUnit`, `BNInviteFriend`) and `CHAT_MSG_BN_WHISPER` auto-invite. When inviting a 6th member via whisper, Battle.net whisper, manual invite, guild-rank batch, or template-gap batch, FRT converts on demand and automatically retries the queued invite once raid conversion completes.
+- **Chinese Keyword Splitting & Guild Roster Fallback (`Modules/InviteTool.lua`)**: Normalized CJK separators/punctuation for pure-ASCII Lua 5.1 splitting (`邀请`, `进组`), added `C_Club` guild roster fallback with `classToken` lookup, and auto-retried pending rank invites on `GUILD_ROSTER_UPDATE`.
+
 ## v0.3.1 (2026-12-24)
 
 ### Fixed

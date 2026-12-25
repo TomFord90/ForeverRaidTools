@@ -6,13 +6,13 @@
 
 **Spec-aware raid roster templates, auto-sorting, and raid utility suite built for World of Warcraft: Forever.**
 
-[![Version](https://img.shields.io/badge/version-0.3.1-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.3-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-installation)
 [![Checks](https://img.shields.io/badge/offline%20checks-32%2F32%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**Version 0.3.1** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
+**Version 0.3.3** | MIT | Lua 5.1 | WoW Forever (Camelot `16001`) | Bilingual (`zhCN` / `enUS`)
 
 ---
 
@@ -28,11 +28,11 @@
 - **22 built-in WoW Forever templates** — Ready-to-use comps for **The Barrow Deeps (10m)**, **Hyjal Summit (20m, all 13 bosses)**, and **Onyxia's Lair (40m)** with raid filters & boss search.
 - **Offline Mock Raid testing** — Test scanning, matching, and sorting with 10 / 20 / 40 scrambled mock members (`/frt mock 20`).
 - **Raid Check, Buff Assignments & RL/A Popup** — Tracks Flasks/Elixirs, Food, and full-name raid buffs (`Fort`, `MotW`, `Int`, `Spirit`, `Kings`, `Might/Wis`) with selectable announce items & 8-channel picker; filters out offline and out-of-instance players while inside a raid/dungeon (preserving true `1-1`/`2-2` slot tags and refreshing on zone change); supports optional Ready Check auto-announce (off by default) with group-slot ordered (`1-1` / `2-2`) per-member missing-buff reporting and debounced real-time refresh; auto-opens a live confirmation popup for Raid Leader / Assistants on Ready Check; includes a **Buff & Totem Duty Assignments** sub-tab (7 classes, 23 slots) with spec-priority auto-assignment (enforcing Shaman totem element exclusivity and dynamic 1/2/3+ Paladin Kings/Might/Wisdom assignment & per-spec validation) and one-click send to Tactical Note.
-- **Consumables & AH Planner (`/frt prep`)** — Covers all 9 classes & 29 specs with Farm/Progression tiers, persisted bag + bank inventory, Fill vs Direct Buy modes, equivalent-stat cheaper-item swaps (`Swap` / `Swap Cheaper`), anti-scalp historical price baselines, 10-man Missing Raid Buff Elixirs with group auto-detection, spec-filtered inline row dropdowns (Flask, live Weapon Oils vs Stones, Hunter Ammo), blank/custom templates, and verified `COMMODITY_PURCHASE_SUCCEEDED` queue auto-advance.
+- **Consumables & AH Planner (`/frt prep`)** — Covers all 9 classes & 29 specs (default Phalanx + 2% crit elixirs with Owl vs Sages/Whale mutual exclusivity), Farm/Progression tiers, persisted bag + bank inventory, Fill vs Direct Buy modes, equivalent-stat cheaper-item swaps (`Swap` / `Swap Cheaper`), anti-scalp historical price baselines, 10-man Missing Raid Buff Elixirs, spec-filtered inline row dropdowns, fast commodity queue buying with hover mouse-wheel support, non-commodity Weapon Oil buyouts with `AuctionWon` detection, AH throttle retries, and `/frt ahdiag`.
 - **In-Game Changelog Popup (`/frt changelog`)** — Auto-shows release notes once out of combat after upgrading, with version switcher.
 - **Tactical Note HUD** — Synced raid note + personal note with raid icons, `{spell:ID}`, `{time:MM:SS}` live countdown highlights, and presets.
 - **Marks Bar** — Taint-free `SecureActionButtonTemplate` bar for target marks (1-8), world markers (1-8 + clear), Ready Check, and Pull Countdown.
-- **Invite & Guild Rank Tools** — Whisper auto-invite, template-gap guild invites, and **real guild rank multi-select checkboxes** for batch inviting and auto-promoting Assistants (`A`).
+- **Invite & Guild Rank Tools** — Whisper / Battle.net whisper auto-invite (with CJK keyword support), template-gap guild invites, on-demand `>5` raid conversion (keeps normal 5-player parties and 5-man dungeons intact, auto-retries the 6th invite after converting), and **real guild rank multi-select checkboxes** for batch inviting and auto-promoting Assistants (`A`).
 - **Attendance & Combat Logs** — Auto-logging in raids/dungeons, pull roster snapshots, and text export.
 - **Custom Icon, Minimap Button & Blizzard Options** — Standalone minimap button (circular/square support, drag & lock, right-click quick menu), `ESC -> Options -> AddOns` canvas panel, 4-step Setup Wizard (`/frt setup`), automatic `zhCN` / `enUS` switching, and **EllesmereUI** theme sync.
 

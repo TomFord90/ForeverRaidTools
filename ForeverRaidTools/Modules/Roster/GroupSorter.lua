@@ -11,6 +11,10 @@ GroupSorter.totalMoves = 0
 GroupSorter.doneSteps = 0
 GroupSorter.maxSteps = 80
 
+function GroupSorter:IsSorting()
+    return self.active == true
+end
+
 function GroupSorter:Init()
     FRT:RegisterEvent("GROUP_ROSTER_UPDATE", function()
         if not self.active then return end

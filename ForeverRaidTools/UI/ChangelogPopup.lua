@@ -14,6 +14,68 @@ end
 
 local CHANGELOG_ENTRIES = {
     {
+        version = "0.3.3",
+        date = "2026-12-26",
+        sections = {
+            {
+                kind = "improved",
+                titleZH = "功能优化",
+                titleEN = "Improved",
+                itemsZH = {
+                    "消耗品采购大幅提速并支持滚轮连买：普通堆叠消耗品跳过冗余搜索直接锁价（缺货或报错自动回退查询），节流就绪轮询压缩至 0.08s；「一键补货队列」新增鼠标悬停滚轮连买（遵守单次硬件事件确认与高价风控拦截）；新增 /frt ahdiag [itemID] 拍卖行诊断命令。",
+                    "29 专精默认消耗品升级：全面移除「强效坚韧药剂」并改为全 29 专精默认标配「密集阵药剂」（+400生命+500护甲，不再误报耐力覆盖）；全专精补齐默认 2% 暴击药剂（法系/防骑/奶骑/奶萨配夜枭，牧师/奶德配先知并同效比价巨鲸，物理与坦克统一猫鼬+巨人，防战/萨满T补提纯火酒，元素萨补巫师之油）并支持行内切换，同时保护核心常驻药剂不被缺Buff勾选误删。",
+                },
+                itemsEN = {
+                    "Greatly accelerated Consumables queue buying and added hover mouse-wheel rapid buying: likely commodities skip redundant pre-queries with automatic fallback on error/unavailable, paired with 0.08s throttle polling and the /frt ahdiag [itemID] diagnostic command.",
+                    "Upgraded default consumables across all 29 specs: replaced Elixir of Greater Fortitude with Elixir of Phalanx (+400 HP +500 Armor) for all specs without overwrite warnings, added default 2% crit elixirs (Owl for casters/Prot/Holy Pal/Resto Sham, Sages price-compared with Whale for Priest/Resto Druid, Mongoose + Giants for physical/tanks, Distilled Firewater for Prot War/Tank Sham, Wizard Oil for Ele Sham), and protected core elixirs from being removed by Missing Buff toggles.",
+                },
+            },
+            {
+                kind = "fixed",
+                titleZH = "问题修复",
+                titleEN = "Fixed",
+                itemsZH = {
+                    "根治武器油等非堆叠拍卖品购买超时卡死与直接买计数错误：新增监听 CHAT_MSG_SYSTEM 中标提示与 AuctionWon 通知，固定单次 PlaceBid 记 1 件并移除已售 auctionID 强制重查；确认弹窗先发购买再关闭且非堆叠取消时不误调商品取消接口。",
+                    "修复普通堆叠商品补货偶发查询/锁价超时：接入 IsThrottledMessageSystemReady 与 AUCTION_HOUSE_THROTTLED_SYSTEM_READY 节流就绪检测及最多 2 次自动重试；修复中断扫描后「刷新AH」按钮文字卡住与队列按钮状态同步；全面加入夜枭药剂与先知/巨鲸药剂互斥联动并移除夜枭/先知/巨鲸的误报覆盖提醒。",
+                },
+                itemsEN = {
+                    "Fixed non-commodity weapon oil purchases timing out and Direct Buy miscounting: now listens to CHAT_MSG_SYSTEM and AuctionWon notifications, records qty = 1 per PlaceBid, removes sold auctionIDs to force fresh queries, submits PlaceBid before hiding the modal, and skips CancelCommoditiesPurchase for non-commodities.",
+                    "Fixed commodity queue query/quote timeouts via IsThrottledMessageSystemReady and AUCTION_HOUSE_THROTTLED_SYSTEM_READY retries, restored Scan AH button label when interrupted, enforced mutual exclusivity between Owl and Sages/Whale elixirs, and removed false BUFF_ALREADY_COVERED warnings for Owl/Sages/Whale.",
+                },
+            },
+            {
+                kind = "perf",
+                titleZH = "性能优化",
+                titleEN = "Performance",
+                itemsZH = {
+                    "优化团本待机与调组帧率：Compat.NormalizeName 新增本服后缀与 512 条规范化缓存；RaidCheck 在面板关闭或防抖等待时直接短路 UNIT_AURA/UNIT_CONNECTION 且就位弹窗仅在倒计时期间挂载 OnUpdate；InviteTool 缓存公会会阶映射并防抖自动给 A；TalentScanner 在分队期间跳过重复扫描并合并名册回调。",
+                },
+                itemsEN = {
+                    "Improved raid idle and sorting FPS: cached normalized realm names and 512 name entries in Compat.NormalizeName, short-circuited RaidCheck UNIT_AURA/UNIT_CONNECTION handlers and attached popup OnUpdate only while active, cached InviteTool guild rank maps with debounced auto-promote, and skipped redundant TalentScanner scans during sorting.",
+                },
+            },
+        },
+    },
+    {
+        version = "0.3.2",
+        date = "2026-12-24",
+        sections = {
+            {
+                kind = "fixed",
+                titleZH = "问题修复",
+                titleEN = "Fixed",
+                itemsZH = {
+                    "修复「满5人自动转团队」在普通 5 人小队时误触发转团的问题：改为「超过5人时自动转团队」，平时组满 5 人小队或在 5 人副本内不再自动转团。",
+                    "仅在邀请第 6 人（密语自动邀请、战网密语邀请、队长手动右键/公会邀请、会阶群邀或模板缺口群邀）时按需自动转团，并在转团完成后自动补发第 6 人邀请，避免小队已满丢邀请。",
+                },
+                itemsEN = {
+                    "Fixed auto-convert triggering for normal 5-player parties: renamed to Auto Convert to Raid (>5) and no longer converts normal 5-player parties or groups inside 5-man dungeons.",
+                    "Converts on demand only when inviting a 6th member (whisper, Battle.net whisper, manual invite, guild-rank batch, or template-gap batch) and automatically retries the queued invite once raid conversion completes.",
+                },
+            },
+        },
+    },
+    {
         version = "0.3.1",
         date = "2026-12-24",
         sections = {
@@ -255,6 +317,7 @@ local function SectionColor(kind)
     if kind == "added" then return 0.20, 0.83, 0.60 end
     if kind == "improved" then return 0.96, 0.72, 0.24 end
     if kind == "fixed" then return 0.45, 0.75, 1.00 end
+    if kind == "perf" then return 0.65, 0.78, 1.00 end
     return 0.85, 0.88, 0.92
 end
 
@@ -360,7 +423,7 @@ function ChangelogPopup:Build()
         return items
     end, function(val)
         self:RenderEntry(val)
-    end, "v" .. (FRT.version or "0.2.7"))
+    end, "v" .. (FRT.version or "0.3.3"))
     verDrop:SetPoint("RIGHT", closeBtn, "LEFT", -10, 0)
     self.verDrop = verDrop
 

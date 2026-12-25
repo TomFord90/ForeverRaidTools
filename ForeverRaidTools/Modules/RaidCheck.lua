@@ -230,14 +230,17 @@ function RaidCheck:Init()
 
     FRT:RegisterEvent("READY_CHECK_FINISHED", function()
         self.rcState.active = false
+        if self.rcPopup and self.rcPopup.SetScript then
+            self.rcPopup:SetScript("OnUpdate", nil)
+        end
         if self.rcPopup and self.rcPopup:IsShown() then
             self:RefreshReadyCheckPopup()
         end
     end)
 
     FRT:RegisterEvent("UNIT_AURA", function(_, unit)
-        if not self:IsStatusVisible() then return end
-        if unit and (unit == "player" or unit:match("^raid%d+$") or unit:match("^party%d+$")) then
+        if self._liveRefreshPending or not self:IsStatusVisible() then return end
+        if type(unit) == "string" and (unit == "player" or unit:sub(1, 4) == "raid" or unit:sub(1, 5) == "party") then
             self:ScheduleLiveRefresh(0.35)
         end
     end)
@@ -249,7 +252,8 @@ function RaidCheck:Init()
     end)
 
     FRT:RegisterEvent("UNIT_CONNECTION", function(_, unit)
-        if self:IsStatusVisible() and unit and (unit:match("^raid%d+$") or unit:match("^party%d+$")) then
+        if self._liveRefreshPending or not self:IsStatusVisible() then return end
+        if type(unit) == "string" and (unit:sub(1, 4) == "raid" or unit:sub(1, 5) == "party") then
             self:ScheduleLiveRefresh(0.35)
         end
     end)
@@ -1111,15 +1115,22 @@ function RaidCheck:EnsureReadyCheckPopup()
     end, "default")
     fullBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
 
-    -- Throttled countdown ticker
+    -- Throttled countdown ticker (attached only while Ready Check is active)
     local elapsedAcc = 0
-    f:SetScript("OnUpdate", function(_, elapsed)
-        if not self.rcState.active then return end
+    local function PopupOnUpdate(_, elapsed)
+        if not self.rcState.active then
+            f:SetScript("OnUpdate", nil)
+            return
+        end
         elapsedAcc = elapsedAcc + (elapsed or 0)
         if elapsedAcc >= 0.5 then
             elapsedAcc = 0
             self:UpdatePopupBadge()
         end
+    end
+    f._frtPopupOnUpdate = PopupOnUpdate
+    f:HookScript("OnHide", function()
+        f:SetScript("OnUpdate", nil)
     end)
 
     if FRT.UnlockMode and FRT.UnlockMode.RegisterMovable then
@@ -1140,7 +1151,10 @@ function RaidCheck:ShowReadyCheckPopup(isPreview)
     if isPreview then
         self.rcState.preview = true
         self.rcState.active = false
+        f:SetScript("OnUpdate", nil)
         self:CollectReadyStatuses(nil)
+    elseif self.rcState.active and f._frtPopupOnUpdate then
+        f:SetScript("OnUpdate", f._frtPopupOnUpdate)
     end
     if self.popupChDrop then
         local cfg = FRT.DB and FRT.DB.global and FRT.DB.global.raidCheck or {}

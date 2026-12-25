@@ -190,6 +190,13 @@ function UI:Init()
         ScheduleRefresh()
     end)
 
+    FRT:RegisterCallback("FRT_PREP_SCAN_STOPPED", function()
+        if self.scanBtn then
+            self.scanBtn:SetEnabled(true)
+            self.scanBtn:SetText(P("刷新AH", "Scan AH"))
+        end
+    end)
+
     FRT:RegisterCallback("FRT_SPEC_UPDATED", function(updatedName)
         local c = GetCharCfg()
         if c.sourceKind ~= "auto" then return end
@@ -202,7 +209,7 @@ function UI:Init()
         end
     end)
 
-    FRT:RegisterCallback("FRT_PREP_PURCHASE_DONE", function(ok, itemID, qty, errReason)
+    FRT:RegisterCallback("FRT_PREP_PURCHASE_DONE", function(ok, itemID, qty, errReason, isItemAuction)
         if self.autoAdvanceTimer then
             self.autoAdvanceTimer:Cancel()
             self.autoAdvanceTimer = nil
@@ -217,7 +224,16 @@ function UI:Init()
                 end
                 self.sessionBought[itemID] = (self.sessionBought[itemID] or 0) + (tonumber(qty) or 0)
                 if GetCharCfg().buyMode == "direct" then
-                    self.directBoughtSet[itemID] = true
+                    local targetQty = 0
+                    for i = 1, #self.workingList do
+                        if self.workingList[i].itemID == itemID then
+                            targetQty = math.floor(tonumber(self.workingList[i].qty) or 0)
+                            break
+                        end
+                    end
+                    if self:GetSessionBought(itemID) >= targetQty then
+                        self.directBoughtSet[itemID] = true
+                    end
                 end
             end
             Compat.Print(P(
@@ -228,7 +244,8 @@ function UI:Init()
             ScheduleRefresh()
 
             if self.activeQueueMode and AH:IsAHOpen() then
-                self.autoAdvanceTimer = _G.C_Timer.NewTimer(0.35, function()
+                local advDelay = isItemAuction and 0.12 or 0.05
+                self.autoAdvanceTimer = _G.C_Timer.NewTimer(advDelay, function()
                     self.autoAdvanceTimer = nil
                     if not self.activeQueueMode or not AH:IsAHOpen() or AH.pendingPurchase then return end
                     local nextE, _, nextNeed = self:GetNextMissingEntry()
@@ -238,14 +255,17 @@ function UI:Init()
                         self.activeQueueMode = false
                         self:UpdateQueueButton()
                         Compat.Print(P(
-                            "|cff0cd29f[FRT]|r 本轮消耗品已全部购买完成，请前往邮箱查收！",
-                            "|cff0cd29f[FRT]|r All queued consumables purchased! Check your mailbox."
+                            "本轮消耗品已全部购买完成，请前往邮箱查收！",
+                            "All queued consumables purchased! Check your mailbox."
                         ))
                     end
                 end)
             end
         else
-            local reasonTxt = (errReason == "BUY_TIMEOUT") and P("超时未确认", "Timed out") or P("未购买成功", "Failed")
+            local reasonTxt = (errReason == "BUY_TIMEOUT") and P("超时未确认", "Timed out")
+                or (errReason == "THROTTLED") and P("拍卖行请求过于频繁，请稍后重试", "AH throttled, please retry")
+                or (errReason == "BID_FAILED") and P("出价/一口价接口调用失败", "PlaceBid call failed")
+                or P("未购买成功", "Failed")
             Compat.Print(P(
                 "|cffff6b6b购买失败:|r " .. nm .. " x" .. tostring(qty) .. "（" .. reasonTxt .. "，队列停留在当前项，请重试或跳过）。",
                 "|cffff6b6bPurchase failed:|r " .. nm .. " x" .. tostring(qty) .. " (" .. reasonTxt .. ", queue paused on this item)."
@@ -334,6 +354,30 @@ function UI:GetMissingBuffSummaryText()
     return P("缺Buff补剂", "Missing Buffs")
 end
 
+function UI:DisableConflictingItems(itemID, quiet)
+    local grp = Consumables.GetMutualExclusionGroup(itemID)
+    if not grp then return {} end
+    local c = GetCharCfg()
+    local disabled = {}
+    for i = 1, #self.workingList do
+        local e = self.workingList[i]
+        if e and e.enabled ~= false and e.itemID and e.itemID ~= itemID and grp.items[e.itemID] then
+            e.enabled = false
+            if e.missingBuffTag and type(c.missingBuffs) == "table" then
+                c.missingBuffs[e.missingBuffTag] = false
+            end
+            disabled[#disabled + 1] = Consumables.GetItemName(e.itemID)
+        end
+    end
+    if #disabled > 0 and not quiet then
+        Compat.Print(P(
+            "【" .. Consumables.GetItemName(itemID) .. "】与【" .. table.concat(disabled, "、") .. "】互斥会顶掉，已自动取消勾选冲突项。",
+            "[" .. Consumables.GetItemName(itemID) .. "] conflicts with [" .. table.concat(disabled, ", ") .. "]; auto-unchecked conflicting item(s)."
+        ))
+    end
+    return disabled
+end
+
 function UI:SyncMissingBuffElixirs()
     local c = GetCharCfg()
     local mb = c.missingBuffs
@@ -353,8 +397,8 @@ function UI:SyncMissingBuffElixirs()
             end
         end
         if mb[def.key] then
+            self:DisableConflictingItems(def.itemID, false)
             if foundIdx then
-                self.workingList[foundIdx].missingBuffTag = def.key
                 self.workingList[foundIdx].enabled = true
             else
                 local insertAt = #self.workingList + 1
@@ -396,10 +440,35 @@ function UI:AutoDetectMissingBuffs()
         c.missingBuffs = mb
     end
     local specKey = self:GetActiveSpecKey()
-    local added = {}
+    local want = {}
     for i = 1, #Consumables.MISSING_BUFF_ELIXIRS do
         local def = Consumables.MISSING_BUFF_ELIXIRS[i]
         local need = (g.missing[def.key] == true) and Consumables.SpecBenefitsFromMissingBuff(specKey, def.key)
+        if need then
+            local grp = Consumables.GetMutualExclusionGroup(def.itemID)
+            if grp then
+                for j = 1, #self.workingList do
+                    local e = self.workingList[j]
+                    if e and e.enabled ~= false and not e.missingBuffTag and e.itemID and e.itemID ~= def.itemID and grp.items[e.itemID] then
+                        need = false
+                        break
+                    end
+                end
+            end
+        end
+        want[def.key] = need
+    end
+    if want.spirit and want.intellect then
+        if specKey == "PRIEST_DISC" or specKey == "PRIEST_HOLY" or specKey == "DRUID_REST" then
+            want.intellect = false
+        else
+            want.spirit = false
+        end
+    end
+    local added = {}
+    for i = 1, #Consumables.MISSING_BUFF_ELIXIRS do
+        local def = Consumables.MISSING_BUFF_ELIXIRS[i]
+        local need = (want[def.key] == true)
         mb[def.key] = need
         if need then
             added[#added + 1] = P(def.labelZH, def.labelEN)
@@ -633,6 +702,14 @@ function UI:BuildUI(parent)
     local queueBtn = W.CreateButton(bar2, P("一键补货队列", "Queue Buy"), 118, 24, function()
         self:OnQueueButtonClick()
     end, "accent")
+    queueBtn:EnableMouseWheel(true)
+    queueBtn:SetScript("OnMouseWheel", function()
+        self:OnQueueButtonClick()
+    end)
+    queueBtn.tooltipText = P(
+        "点击或鼠标悬停并连续滚动滚轮，即可快速连买完整个清单（受暴雪客户端硬件事件限制，每件需 1 次点击/滚轮确认，高价黑单仍会自动弹窗拦截）",
+        "Click or hover and scroll mouse wheel to rapidly buy the whole queue (1 hardware click/scroll per item; high-price risk modal still protects you)"
+    )
     queueBtn:SetPoint("RIGHT", exportBtn, "LEFT", -4, 0)
     self.queueBtn = queueBtn
 
@@ -687,6 +764,13 @@ function UI:BuildUI(parent)
             GetCharCfg().missingBuffs = mb
         end
         mb[val] = checked
+        if checked then
+            if val == "spirit" then
+                mb.intellect = false
+            elseif val == "intellect" then
+                mb.spirit = false
+            end
+        end
         self:SyncMissingBuffElixirs()
         self:RefreshAll()
     end, function()
@@ -707,7 +791,7 @@ function UI:BuildUI(parent)
         return l
     end
     MakeCol(P("选", "On"), 6, 24, "CENTER")
-    MakeCol(P("消耗品 (合剂/油/弹药可点击切换)", "Consumable (click to switch)"), 34, 226, "LEFT")
+    MakeCol(P("消耗品 (合剂/暴击药/油/弹药可切换)", "Consumable (click to switch)"), 34, 226, "LEFT")
     MakeCol(P("分类", "Cat"), 262, 40, "CENTER")
     MakeCol(P("计划数量", "Target Qty"), 306, 84, "CENTER")
     MakeCol(P("已有(包+库)", "Owned"), 394, 48, "CENTER")
@@ -844,7 +928,10 @@ function UI:GetNextMissingEntry()
             if buyMode == "direct" then
                 if not self.directBoughtSet[e.itemID] then
                     local owned = Consumables.GetOwnedCount(e.itemID)
-                    return e, owned, math.floor(e.qty)
+                    local rem = math.max(0, math.floor(e.qty) - self:GetSessionBought(e.itemID))
+                    if rem > 0 then
+                        return e, owned, rem
+                    end
                 end
             else
                 local owned = Consumables.GetOwnedCount(e.itemID)
@@ -876,9 +963,16 @@ function UI:UpdateQueueButton()
 
     if self.queuePending and p and p.state == "quoted" then
         local nm = Compat.TruncateUTF8(Consumables.GetItemName(p.itemID), 8)
-        self.queueBtn:SetText(P("确认: ", "Confirm: ") .. nm .. " x" .. p.qty)
+        if self.queuePending.isItemAuction and (self.queuePending.requestedQty or 0) > p.qty then
+            self.queueBtn:SetText(P("确认: ", "Confirm: ") .. nm .. " x" .. p.qty .. " (" .. P("需", "need ") .. self.queuePending.requestedQty .. ")")
+        else
+            self.queueBtn:SetText(P("确认: ", "Confirm: ") .. nm .. " x" .. p.qty)
+        end
         return
-    elseif p and (p.state == "prequery" or p.state == "quoting") then
+    elseif p and p.state == "prequery" then
+        self.queueBtn:SetText(P("查询中...", "Querying..."))
+        return
+    elseif p and p.state == "quoting" then
         self.queueBtn:SetText(P("锁价中...", "Quoting..."))
         return
     end
@@ -924,6 +1018,7 @@ function UI:BuildRestrictionContext(itemID, targetQty, ownedQty, priceInfo, live
         liveUnitText = (liveUnitPrice and liveUnitPrice > 0) and AH.FormatMoney(liveUnitPrice) or nil,
         cheaperAlt = cheaperAlt,
         groupBuffs = Consumables.DetectGroupMissingBuffs(),
+        workingList = self.workingList,
         spikeThresholdPct = g.spikeThresholdPct or 30,
         highSpendGold = g.highSpendGold or 200,
     }
@@ -969,6 +1064,10 @@ function UI:TriggerPurchaseFlow(itemID, buyQty, targetQty, isFromQueue, isAutoAd
                 msg = P("当前拍卖行报价不可用（可能刚被抢购或库存变动，请重试）。", "Price unavailable (stock may have changed, please retry).")
             elseif res == "TIMEOUT" then
                 msg = P("拍卖行查询/锁价超时，请重试。", "AH query/quote timed out. Please retry.")
+            elseif res == "THROTTLED" then
+                msg = P("拍卖行请求过于频繁被节流，请稍等 1 秒重试。", "AH request throttled. Wait a moment and retry.")
+            elseif res == "AH_ERROR" then
+                msg = P("拍卖行返回错误，请重试。", "AH returned an error. Please retry.")
             else
                 msg = P("无法发起购买请求: ", "Failed to start quote: ") .. tostring(res)
             end
@@ -983,12 +1082,12 @@ function UI:TriggerPurchaseFlow(itemID, buyQty, targetQty, isFromQueue, isAutoAd
         local ctx = self:BuildRestrictionContext(itemID, targetQty, ownedQty, priceInfo, liveUnit, liveTotal)
         local blocks, warnings = Consumables.EvaluatePurchaseRestrictions(itemID, buyQty, ctx)
 
-        if res.isItemAuction and buyQty > actualQty then
+        if res.isItemAuction and buyQty > actualQty and ((not isFromQueue) or #warnings > 0) then
             warnings[#warnings + 1] = {
                 code = "NON_COMMODITY_SINGLE",
                 msg = P(
-                    "非堆叠拍卖品，每次点击购买 " .. actualQty .. " 件（本次计划需 " .. buyQty .. " 件）。",
-                    "Non-commodity auction: buys " .. actualQty .. " per click (need " .. buyQty .. ")."
+                    "非堆叠拍卖品，每次点击购买 " .. actualQty .. " 件（本次计划需 " .. buyQty .. " 件）",
+                    "Non-commodity auction: buys " .. actualQty .. " per click (need " .. buyQty .. ")"
                 ),
             }
         end
@@ -1009,16 +1108,29 @@ function UI:TriggerPurchaseFlow(itemID, buyQty, targetQty, isFromQueue, isAutoAd
         end
 
         if isFromQueue then
-            self.queuePending = { itemID = itemID, qty = actualQty }
+            self.queuePending = {
+                itemID = itemID,
+                qty = actualQty,
+                requestedQty = buyQty,
+                isItemAuction = (res.isItemAuction == true),
+            }
             self:UpdateQueueButton()
-            Compat.Print(P(
-                "已锁价: " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. ")，再次点击「补货队列」确认购买。",
-                "Quoted: " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. "). Click Queue Buy again to confirm."
-            ))
+            if res.isItemAuction and buyQty > actualQty then
+                Compat.Print(P(
+                    "已锁价(非堆叠单件): " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. ")，本次仍需 " .. buyQty .. " 件，再次点击「补货队列」确认购买。",
+                    "Quoted (single item): " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. "), still need " .. buyQty .. ". Click Queue Buy again to confirm."
+                ))
+            else
+                Compat.Print(P(
+                    "已锁价: " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. ")，再次点击「补货队列」确认购买。",
+                    "Quoted: " .. Consumables.GetItemName(itemID) .. " x" .. actualQty .. " (" .. AH.FormatMoney(liveTotal) .. "). Click Queue Buy again to confirm."
+                ))
+            end
         else
             self:ShowRestrictionModal(itemID, actualQty, liveUnit, liveTotal, blocks, warnings, false, ctx.cheaperAlt, isFromQueue)
         end
     end)
+    self:UpdateQueueButton()
 end
 
 function UI:OnQueueButtonClick()
@@ -1026,6 +1138,7 @@ function UI:OnQueueButtonClick()
         Compat.Print(P("请先打开拍卖行界面。", "Please open the Auction House first."))
         return
     end
+    if self.confirmModal and self.confirmModal:IsShown() then return end
     local p = AH.pendingPurchase
     if p and p.state == "buying" then
         return
@@ -1037,7 +1150,7 @@ function UI:OnQueueButtonClick()
         self:UpdateQueueButton()
         return
     end
-    if p and (p.state == "prequery" or p.state == "quoting") then
+    if p and (p.state == "quoting" or p.state == "prequery") then
         return
     end
 
@@ -1076,7 +1189,7 @@ function UI:StartScanPrices()
     end, function(ok, res)
         if self.scanBtn then
             self.scanBtn:SetEnabled(true)
-            self.scanBtn:SetText(P("刷新AH价格", "Scan AH"))
+            self.scanBtn:SetText(P("刷新AH", "Scan AH"))
         end
         if ok then
             Compat.Print(P("拍卖行价格已刷新 (共 " .. tostring(res) .. " 种)。", "AH prices refreshed (" .. tostring(res) .. " items)."))
@@ -1111,7 +1224,7 @@ function UI:RefreshAll()
     local eng = Consumables.GetPlayerEngineering()
     local playerClass = Consumables.GetPlayerClass()
     local rangedType = (playerClass == "HUNTER") and Consumables.GetPlayerRangedWeaponType() or "unknown"
-    local rowCtx = { engInfo = eng, playerClass = playerClass, rangedType = rangedType, raidKey = c.raid }
+    local rowCtx = { engInfo = eng, playerClass = playerClass, rangedType = rangedType, raidKey = c.raid, workingList = self.workingList }
 
     local y = 0
     local checkedCount = 0
@@ -1170,6 +1283,7 @@ function UI:RefreshAll()
                 end
             end
         end
+        rowCtx.entryEnabled = (e.enabled ~= false)
         local warnTag = Consumables.GetItemRowWarnings(e.itemID, rowCtx)
         if warnTag then
             badgeParts[#badgeParts + 1] = "|cffff9f43[" .. warnTag .. "]|r"
@@ -1308,6 +1422,9 @@ function UI:CreateTableRow(parent)
     local chk = W.CreateToggle(r, true, function(val)
         if r.entry then
             r.entry.enabled = val
+            if val then
+                self:DisableConflictingItems(r.entry.itemID, false)
+            end
             self.isCustomDirty = true
             self:RefreshAll()
         end
@@ -1641,8 +1758,8 @@ function UI:ShowRestrictionModal(itemID, qty, unitPrice, totalPrice, blocks, war
 
         local okBtn = W.CreateButton(m.body, P("确认仍然购买", "Confirm & Buy"), 104, 28, function()
             m._confirming = true
-            m:Hide()
             AH:ConfirmPendingPurchase()
+            m:Hide()
             m._confirming = false
             self:UpdateQueueButton()
         end, "accent")
@@ -1756,10 +1873,12 @@ function UI:ShowRestrictionModal(itemID, qty, unitPrice, totalPrice, blocks, war
 
     local lines = {}
     for i = 1, #blocks do
-        lines[#lines + 1] = "|cffff5555" .. P("[无法购买] ", "[Blocked] ") .. blocks[i].msg .. "|r"
+        local msgText = (type(blocks[i]) == "table" and blocks[i].msg) or tostring(blocks[i])
+        lines[#lines + 1] = "|cffff5555" .. P("[无法购买] ", "[Blocked] ") .. msgText .. "|r"
     end
     for i = 1, #warnings do
-        lines[#lines + 1] = "|cffffb347" .. P("[提醒] ", "[Warning] ") .. warnings[i].msg .. "|r"
+        local msgText = (type(warnings[i]) == "table" and warnings[i].msg) or tostring(warnings[i])
+        lines[#lines + 1] = "|cffffb347" .. P("[提醒] ", "[Warning] ") .. msgText .. "|r"
     end
     if #lines == 0 then
         lines[#lines + 1] = "|cff0cd29f" .. P("未发现限制或价格异常，点击确认即可完成购买。", "No restrictions detected. Click Confirm to purchase.") .. "|r"
@@ -2113,6 +2232,7 @@ function UI:ShowAddItemModal()
 end
 
 function UI:AddItemToWorkingList(itemID, qty)
+    self:DisableConflictingItems(itemID, false)
     for i = 1, #self.workingList do
         if self.workingList[i].itemID == itemID then
             self.workingList[i].qty = (tonumber(self.workingList[i].qty) or 0) + qty
