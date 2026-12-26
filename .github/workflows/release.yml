@@ -1,0 +1,86 @@
+name: Release ForeverRaidTools
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build zip only without uploading to CurseForge or GitHub Releases'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract English release changelog
+        shell: python3 {0}
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          import os, re, sys
+          with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+              text = f.read()
+          sections = re.split(r"(?m)^(?=##\s+v?\d+\.\d+\.\d+)", text)
+          sections = [s.strip() for s in sections if re.match(r"^##\s+v?\d+\.\d+\.\d+", s.strip())]
+          if not sections:
+              sys.exit("ERROR: No version sections found in CHANGELOG.md")
+          ref_type = os.environ.get("REF_TYPE", "")
+          ref_name = os.environ.get("REF_NAME", "").strip()
+          chosen = None
+          if ref_type == "tag" and ref_name:
+              ver = ref_name.lstrip("v")
+              for s in sections:
+                  first_line = s.splitlines()[0]
+                  if re.match(r"^##\s+v?" + re.escape(ver) + r"\b", first_line):
+                      chosen = s
+                      break
+          if chosen is None:
+              chosen = sections[0]
+          with open("CF_CHANGELOG.md", "w", encoding="utf-8", newline="\n") as out:
+              out.write(chosen + "\n")
+          print("=== Extracted CF_CHANGELOG.md ===")
+          print(chosen)
+
+      - name: Prepare packager arguments
+        id: args
+        shell: bash
+        env:
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || secrets.CF_PROJECT_ID }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          ARGS=""
+          if [[ -n "$CF_PROJECT_ID" ]]; then
+            ARGS="$ARGS -p $CF_PROJECT_ID"
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            ARGS="$ARGS -d"
+          fi
+          echo "value=${ARGS# }" >> "$GITHUB_OUTPUT"
+
+      - name: Package and publish addon
+        uses: BigWigsMods/packager@v2
+        with:
+          pandoc: 'false'
+          args: ${{ steps.args.outputs.value }}
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload packaged zip artifact (dry run)
+        if: ${{ inputs.dry_run == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ForeverRaidTools-dryrun
+          path: .release/*.zip

@@ -5,3 +5,5 @@ watermarked_img_*.webp
 .DS_Store
 Thumbs.db
 *.bak
+CF_CHANGELOG.md
+.release/

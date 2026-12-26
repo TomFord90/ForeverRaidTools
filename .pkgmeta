@@ -1,0 +1,18 @@
+package-as: ForeverRaidTools
+enable-nolib-creation: no
+
+move-folders:
+  ForeverRaidTools/ForeverRaidTools: ForeverRaidTools
+
+manual-changelog:
+  filename: CF_CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - .github
+  - .gitignore
+  - .pkgmeta
+  - CHANGELOG.md
+  - CF_CHANGELOG.md
+  - README.md
+  - README.en-US.md
