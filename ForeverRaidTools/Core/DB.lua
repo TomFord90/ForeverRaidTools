@@ -79,6 +79,7 @@ local GLOBAL_DEFAULTS = {
         announceChannel = "AUTO", -- AUTO | RAID | RAID_WARNING | PARTY | GUILD | OFFICER | SAY | SELF
         announceItems = {
             flask = true,
+            elixir = true,
             food = true,
             fort = true,
             mark = true,

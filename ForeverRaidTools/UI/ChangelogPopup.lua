@@ -14,6 +14,27 @@ end
 
 local CHANGELOG_ENTRIES = {
     {
+        version = "0.3.4",
+        date = "2026-12-26",
+        sections = {
+            {
+                kind = "improved",
+                titleZH = "功能优化",
+                titleEN = "Improved",
+                itemsZH = {
+                    "战前 Buff 检查将「合剂」与「药剂」拆分为两项独立检测与独立勾选：通报内容下拉菜单可分别勾选合剂、药剂、食物，主面板与就位确认弹窗同步拆分为独立「合剂」「药剂」列并分开统计缺失人数。",
+                    "兼容旧版存档：原「合剂/药剂」勾选状态会自动迁移至「合剂」与「药剂」，快捷预设按钮更新为「仅消耗品」（合剂+药剂+食物）。",
+                    "独立区分合剂与药剂 Aura ID 及名称识别规则（排除茶类食物，支持火酒、魔血、密集阵、猫鼬等药剂）。",
+                },
+                itemsEN = {
+                    "Split Flask and Elixir into independent checks and toggles in Raid Check: both the main panel and Ready Check popup now display separate Flask and Elixir columns, missing counts, and announce options.",
+                    "Migrated existing SavedVariables from the combined Flask/Elixir toggle and updated the quick preset button to Cons (Flask + Elixir + Food).",
+                    "Separated Flask and Elixir aura ID sets and name fallbacks (excluding tea food buffs).",
+                },
+            },
+        },
+    },
+    {
         version = "0.3.3",
         date = "2026-12-26",
         sections = {
@@ -423,7 +444,7 @@ function ChangelogPopup:Build()
         return items
     end, function(val)
         self:RenderEntry(val)
-    end, "v" .. (FRT.version or "0.3.3"))
+    end, "v" .. (FRT.version or "0.3.4"))
     verDrop:SetPoint("RIGHT", closeBtn, "LEFT", -10, 0)
     self.verDrop = verDrop
 

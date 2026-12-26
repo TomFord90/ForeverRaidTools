@@ -6,13 +6,13 @@
 
 面向 **《魔兽世界：无限》(WoW Forever / Camelot `16001`)** 的团本阵容模板、天赋专精自动分队与团本实用工具套件。
 
-[![Version](https://img.shields.io/badge/version-0.3.3-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.4-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-安装方式)
 [![Checks](https://img.shields.io/badge/offline%20checks-32%2F32%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**v0.3.3** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
+**v0.3.4** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
 
 ---
 
@@ -33,7 +33,7 @@
    - **奥妮克希亚的巢穴（40人，2 个）**：标准 40 人团（`3T 9N 28DPS`）与速通压奶团（`2T 8N 30DPS`）。
    - 支持按团本筛选、Boss/机制关键词实时搜索、可滚动下拉菜单及 `!FRT:TPL:v1:` 字符串分享导出。
 3. **战前检查与 Buff 职责分配**
-   - 检查合剂/药剂、食物及全团增益，列名使用完整清晰中文：**`耐力 / 爪子 / 智力 / 精神 / 王者 / 力量/回蓝`**，支持勾选通报内容与 8 频道选择。
+   - 检查**合剂**、**药剂**（独立拆分检测与勾选）、食物及全团增益，列名使用完整清晰中文：**`合剂 / 药剂 / 食物 / 耐力 / 爪子 / 智力 / 精神 / 王者 / 力量/回蓝`**，支持勾选通报内容与 8 频道选择。
    - **就位确认团长/A 弹窗与自动通报**：发起就位确认时自动为团长与助理弹出缺项确认框体；支持开启「就位时自动通报缺项」（默认关闭），按团队小队顺位（如 `1-1` / `2-2`）逐人列出缺项并自动分条发送；副本内自动过滤副本外与离线成员并保留真实顺位编号；支持 Buff 变动、进出副本、人员进出与脱战自动防抖实时刷新。
    - **Buff / 图腾职责分配**：覆盖 7 大职业 23 个槽位（圣骑士祝福与光环、萨满图腾、牧/德/法/术/战/贼职责），支持按专精自动分配（严格遵循萨满同系图腾互斥规则，法力之泉优先法系/治疗队；圣骑士按 1/2/3+ 人数动态分配与精确校验王者/力量/回蓝），多频道通报及一键写入战术笔记。
    - **消耗品采购与拍卖行补货（`/frt prep`）**：覆盖 9 职业 29 专精（全专精标配密集阵与 2% 暴击药剂、夜枭/先知互斥联动）、伐木/开荒双档位、背包+银行持久化库存、补齐/直接买模式、同效食物/药剂一键换低价、历史参考价防坑提醒、10 人团缺 Buff 补剂自动识别、行内专精过滤下拉切换、非堆叠武器油一口价逐件购买、节流就绪自动重试、悬停滚轮快速连买队列，以及 `/frt ahdiag` 拍卖行诊断命令。

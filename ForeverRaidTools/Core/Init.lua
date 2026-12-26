@@ -2,7 +2,7 @@ local addonName, FRT = ...
 
 _G.ForeverRaidTools = FRT
 FRT.name = addonName or "ForeverRaidTools"
-FRT.version = "0.3.3"
+FRT.version = "0.3.4"
 FRT.modules = FRT.modules or {}
 
 local Compat = FRT.Compat

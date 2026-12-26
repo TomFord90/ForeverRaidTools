@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.4 (2026-12-26)
+
+### Improved
+- **Independent Flask & Elixir Raid Checks (`Modules/RaidCheck.lua`, `Core/DB.lua`, `Core/Locale.lua`)**: Split the combined Flask/Elixir column into separate **Flask** and **Elixir** checks, toggles, missing counts, and announce options across both the Raid Check panel and Ready Check popup.
+- **SavedVariables Migration & Quick Preset (`Modules/RaidCheck.lua`)**: Added `EnsureCfg()` to migrate existing `announceItems.flask` selections to `announceItems.elixir`, and updated the quick preset button to **Cons** (Flask + Elixir + Food).
+- **Aura Detection Rules (`Modules/RaidCheck.lua`)**: Separated `FLASK_IDS` and `ELIXIR_IDS` along with name fallbacks covering Firewater, Mageblood, Phalanx, Mongoose, Shadow/Frost/Nature/Holy Power, Greater Arcane, and Gift of Arthas while excluding tea food buffs.
+
 ## v0.3.3 (2026-12-26)
 
 ### Improved
