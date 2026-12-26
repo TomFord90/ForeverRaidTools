@@ -75,7 +75,7 @@ jobs:
           pandoc: 'false'
           args: ${{ steps.args.outputs.value }}
         env:
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN || secrets.CURSEFORGE }}
           GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload packaged zip artifact (dry run)
@@ -84,3 +84,4 @@ jobs:
         with:
           name: ForeverRaidTools-dryrun
           path: .release/*.zip
+          include-hidden-files: true
