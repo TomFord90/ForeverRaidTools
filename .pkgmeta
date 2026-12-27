@@ -16,3 +16,5 @@ ignore:
   - CF_CHANGELOG.md
   - README.md
   - README.en-US.md
+  - ncc.json
+  - ForeverRaidTools/ncc.json

@@ -1,0 +1,16 @@
+{
+  "game": "wow",
+  "type": "mod",
+  "id": 47960,
+  "name": "",
+  "version": "",
+  "game_versions": [
+    "1.60.2",
+    "1.60.1"
+  ],
+  "changelog_file": "",
+  "ignore": [
+    "*.psd",
+    "node_modules/**"
+  ]
+}
