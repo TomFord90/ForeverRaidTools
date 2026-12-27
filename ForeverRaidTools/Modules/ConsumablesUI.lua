@@ -101,6 +101,8 @@ local function GetCharCfg()
             buyMode = "fill",
             missingBuffs = { spirit = false, intellect = false, stamina = false },
             bankCache = { items = {}, updatedAt = 0 },
+            specTemplates = {},
+            appliedSyncRev = 0,
         }
     end
     if not c.prep.flaskOverride then c.prep.flaskOverride = "auto" end
@@ -110,6 +112,8 @@ local function GetCharCfg()
     end
     if not c.prep.buyMode then c.prep.buyMode = "fill" end
     if type(c.prep.bankCache) ~= "table" then c.prep.bankCache = { items = {}, updatedAt = 0 } end
+    if type(c.prep.specTemplates) ~= "table" then c.prep.specTemplates = {} end
+    if type(c.prep.appliedSyncRev) ~= "number" then c.prep.appliedSyncRev = 0 end
     return c.prep
 end
 
@@ -120,10 +124,18 @@ function UI:Init()
         section = "prep",
         build = function(parent) self:BuildUI(parent) end,
         onShow = function()
+            if FRT.DB and FRT.DB._appliedSpecSyncNotice then
+                local n = FRT.DB._appliedSpecSyncNotice
+                FRT.DB._appliedSpecSyncNotice = nil
+                Compat.Print(P(
+                    "已自动同步来自 " .. tostring(n.fromChar or "?") .. " 的专精消耗品模板（共 " .. tostring(n.count or 0) .. " 个专精）。",
+                    "Auto-synced " .. tostring(n.count or 0) .. " spec consumable template(s) from " .. tostring(n.fromChar or "?") .. "."
+                ))
+            end
             local c = GetCharCfg()
             if c.sourceKind == "auto" then
                 local curSpec = Consumables.GetCurrentPlayerSpecKey()
-                if #self.workingList == 0 or (not self.isCustomDirty and self.lastAutoSpecKey ~= curSpec) then
+                if (not self._loadedOnce) or (not self.isCustomDirty and self.lastAutoSpecKey ~= curSpec) then
                     self:LoadFromSource()
                 end
             else
@@ -295,6 +307,13 @@ function UI:GetActiveTemplateClass()
     return info and info.class or nil
 end
 
+function UI:HasSavedActiveSpec()
+    local c = GetCharCfg()
+    if c.sourceKind == "custom" then return false end
+    if not (FRT.DB and FRT.DB.GetCharSpecTemplate) then return false end
+    return FRT.DB:GetCharSpecTemplate(self:GetActiveSpecKey()) ~= nil
+end
+
 function UI:GetSourceDisplayText()
     local c = GetCharCfg()
     if c.sourceKind == "custom" and c.customTemplateId then
@@ -305,18 +324,21 @@ function UI:GetSourceDisplayText()
     elseif c.sourceKind == "spec" and c.specKey then
         local info = FRT.SpecRules and FRT.SpecRules.SPECS and FRT.SpecRules.SPECS[c.specKey]
         if info then
-            return Compat.ColorText(info.name, info.class)
+            local badge = self:HasSavedActiveSpec() and (" |cff0cd29f" .. P("[已保存]", "[Saved]") .. "|r") or ""
+            return Compat.ColorText(info.name, info.class) .. badge
         end
     end
     local autoSpec = Consumables.GetCurrentPlayerSpecKey()
     local info = FRT.SpecRules and FRT.SpecRules.SPECS and FRT.SpecRules.SPECS[autoSpec]
     local sName = info and info.name or autoSpec
-    return P("自动: ", "Auto: ") .. (info and Compat.ColorText(sName, info.class) or sName)
+    local badge = self:HasSavedActiveSpec() and (" |cff0cd29f" .. P("[已保存]", "[Saved]") .. "|r") or ""
+    return P("自动: ", "Auto: ") .. (info and Compat.ColorText(sName, info.class) or sName) .. badge
 end
 
-function UI:LoadFromSource()
+function UI:LoadFromSource(forcePreset)
     local g = GetGlobalCfg()
     local c = GetCharCfg()
+    self._loadedOnce = true
     self.isCustomDirty = false
     self.queuePending = nil
     wipe(self.directBoughtSet)
@@ -334,6 +356,14 @@ function UI:LoadFromSource()
 
     local specKey = (c.sourceKind == "spec" and c.specKey) or Consumables.GetCurrentPlayerSpecKey()
     self.lastAutoSpecKey = (c.sourceKind == "auto") and specKey or nil
+    if not forcePreset and FRT.DB and FRT.DB.GetCharSpecTemplate then
+        local savedSpec = FRT.DB:GetCharSpecTemplate(specKey)
+        if savedSpec and type(savedSpec.items) == "table" then
+            self.workingList = Compat.DeepCopy(savedSpec.items)
+            return
+        end
+    end
+
     self.workingList = Consumables.BuildSpecEntries(specKey, c.tier or "farm", c.raid or "hyjal", {
         includeBombs = (g.includeBombs ~= false),
         ammoOverride = c.ammoOverride or "auto",
@@ -491,13 +521,21 @@ end
 
 function UI:EnsureLoaded()
     local c = GetCharCfg()
+    if not self._loadedOnce then
+        self:LoadFromSource()
+        return
+    end
     if c.sourceKind == "custom" and c.customTemplateId then
         local tpl = FRT.DB and FRT.DB.FindPrepTemplate and FRT.DB:FindPrepTemplate(c.customTemplateId)
         if tpl and type(tpl.items) == "table" then
             return
         end
+        c.sourceKind = "auto"
+        c.customTemplateId = nil
+        self:LoadFromSource()
+        return
     end
-    if #self.workingList == 0 then
+    if #self.workingList == 0 and not self:HasSavedActiveSpec() then
         self:LoadFromSource()
     end
 end
@@ -549,13 +587,15 @@ function UI:BuildUI(parent)
     bar1:SetPoint("TOPRIGHT", -12, -10)
 
     local srcDrop
-    srcDrop = W.CreateDropdown(bar1, 198, 24, function()
+    srcDrop = W.CreateDropdown(bar1, 186, 24, function()
         local out = {}
         local autoSpec = Consumables.GetCurrentPlayerSpecKey()
         local autoInfo = FRT.SpecRules and FRT.SpecRules.SPECS and FRT.SpecRules.SPECS[autoSpec]
         local autoName = autoInfo and Compat.ColorText(autoInfo.name, autoInfo.class) or autoSpec
+        local autoSaved = (FRT.DB and FRT.DB.GetCharSpecTemplate and FRT.DB:GetCharSpecTemplate(autoSpec) ~= nil)
+            and (" |cff0cd29f" .. P("[已保存]", "[Saved]") .. "|r") or ""
         out[#out + 1] = {
-            text = P("当前角色 (", "Auto (") .. autoName .. ")",
+            text = P("当前角色 (", "Auto (") .. autoName .. ")" .. autoSaved,
             value = "auto",
             selected = (c.sourceKind == "auto"),
         }
@@ -574,8 +614,10 @@ function UI:BuildUI(parent)
             for _, cls in ipairs(Compat.CLASS_ORDER) do
                 local specs = FRT.SpecRules.GetSpecsForClass(cls)
                 for _, sp in ipairs(specs) do
+                    local spSaved = (FRT.DB and FRT.DB.GetCharSpecTemplate and FRT.DB:GetCharSpecTemplate(sp.key) ~= nil)
+                        and (" |cff0cd29f" .. P("[已保存]", "[Saved]") .. "|r") or ""
                     out[#out + 1] = {
-                        text = Compat.ColorText(Compat.GetClassName(cls) .. " - " .. sp.name, cls),
+                        text = Compat.ColorText(Compat.GetClassName(cls) .. " - " .. sp.name, cls) .. spSaved,
                         value = "spec:" .. sp.key,
                         selected = (c.sourceKind == "spec" and c.specKey == sp.key),
                     }
@@ -602,7 +644,7 @@ function UI:BuildUI(parent)
     self.srcDrop = srcDrop
 
     local raidDrop
-    raidDrop = W.CreateDropdown(bar1, 102, 24, function()
+    raidDrop = W.CreateDropdown(bar1, 96, 24, function()
         local out = {}
         for i = 1, #Consumables.RAIDS do
             local r = Consumables.RAIDS[i]
@@ -616,7 +658,7 @@ function UI:BuildUI(parent)
     end, function(val, item)
         c.raid = val
         raidDrop:SetText(item.text or Consumables.GetRaidLabel(val))
-        if c.sourceKind ~= "custom" then
+        if c.sourceKind ~= "custom" and not self:HasSavedActiveSpec() then
             self:LoadFromSource()
         end
         self:RefreshAll()
@@ -624,17 +666,17 @@ function UI:BuildUI(parent)
     raidDrop:SetPoint("LEFT", srcDrop, "RIGHT", 6, 0)
     self.raidDrop = raidDrop
 
-    local farmBtn = W.CreateButton(bar1, P("速通/伐木", "Farm"), 72, 24, function()
+    local farmBtn = W.CreateButton(bar1, P("速通/伐木", "Farm"), 66, 24, function()
         c.tier = "farm"
-        if c.sourceKind ~= "custom" then self:LoadFromSource() end
+        if c.sourceKind ~= "custom" and not self:HasSavedActiveSpec() then self:LoadFromSource() end
         self:RefreshAll()
     end, (c.tier ~= "prog") and "accent" or "default")
     farmBtn:SetPoint("LEFT", raidDrop, "RIGHT", 6, 0)
     self.farmBtn = farmBtn
 
-    local progBtn = W.CreateButton(bar1, P("开荒", "Prog"), 52, 24, function()
+    local progBtn = W.CreateButton(bar1, P("开荒", "Prog"), 46, 24, function()
         c.tier = "prog"
-        if c.sourceKind ~= "custom" then self:LoadFromSource() end
+        if c.sourceKind ~= "custom" and not self:HasSavedActiveSpec() then self:LoadFromSource() end
         self:RefreshAll()
     end, (c.tier == "prog") and "accent" or "default")
     progBtn:SetPoint("LEFT", farmBtn, "RIGHT", 4, 0)
@@ -642,21 +684,21 @@ function UI:BuildUI(parent)
 
     local bombToggle = W.CreateToggle(bar1, g.includeBombs ~= false, function(v)
         g.includeBombs = v
-        if c.sourceKind ~= "custom" then self:LoadFromSource() end
+        if c.sourceKind ~= "custom" and not self:HasSavedActiveSpec() then self:LoadFromSource() end
         self:RefreshAll()
     end)
-    bombToggle:SetPoint("LEFT", progBtn, "RIGHT", 10, 0)
+    bombToggle:SetPoint("LEFT", progBtn, "RIGHT", 8, 0)
     self.bombToggle = bombToggle
 
-    local bombLbl = W.CreateLabel(bar1, P("含炸药", "Bombs"), 11, Theme.COLORS.TEXT_DIM)
-    bombLbl:SetPoint("LEFT", bombToggle, "RIGHT", 5, 0)
+    local bombLbl = W.CreateLabel(bar1, P("炸药", "Bombs"), 11, Theme.COLORS.TEXT_DIM)
+    bombLbl:SetPoint("LEFT", bombToggle, "RIGHT", 4, 0)
 
     local manageBtn
-    manageBtn = W.CreateDropdown(bar1, 64, 24, function()
+    manageBtn = W.CreateDropdown(bar1, 60, 24, function()
         local isCustom = (c.sourceKind == "custom" and c.customTemplateId ~= nil)
         return {
             { text = P("新建空白模板", "New Blank Template"), value = "new_blank" },
-            { text = P("保存修改到当前模板", "Save Changes"), value = "save", disabled = not isCustom },
+            { text = P("保存修改到当前模板", "Save Changes"), value = "save" },
             { text = P("重命名模板", "Rename Template"), value = "rename", disabled = not isCustom },
             { text = P("复制为新模板", "Duplicate Template"), value = "dup" },
             { text = P("删除当前自定义模板", "Delete Template"), value = "delete", disabled = not isCustom },
@@ -670,15 +712,25 @@ function UI:BuildUI(parent)
     end, P("管理", "Menu"))
     manageBtn:SetPoint("RIGHT", -8, 0)
 
-    local saveAsBtn = W.CreateButton(bar1, P("另存模板", "Save As"), 68, 24, function()
+    local saveAsBtn = W.CreateButton(bar1, P("另存", "Save As"), 52, 24, function()
         self:ShowSaveTemplateModal()
     end, "default")
-    saveAsBtn:SetPoint("RIGHT", manageBtn, "LEFT", -6, 0)
+    saveAsBtn:SetPoint("RIGHT", manageBtn, "LEFT", -4, 0)
 
-    local addItemBtn = W.CreateButton(bar1, P("+ 添加物品", "+ Add"), 74, 24, function()
+    local saveBtn = W.CreateButton(bar1, P("保存", "Save"), 52, 24, function()
+        self:SaveCurrentTemplate()
+    end, "default")
+    saveBtn.tooltipText = P(
+        "保存当前清单到当前专精模板（自定义模式下直接覆盖当前自定义模板）",
+        "Save current list to the active spec template (or overwrite current custom template)"
+    )
+    saveBtn:SetPoint("RIGHT", saveAsBtn, "LEFT", -4, 0)
+    self.saveBtn = saveBtn
+
+    local addItemBtn = W.CreateButton(bar1, P("+ 物品", "+ Add"), 64, 24, function()
         self:ShowAddItemModal()
     end, "default")
-    addItemBtn:SetPoint("RIGHT", saveAsBtn, "LEFT", -6, 0)
+    addItemBtn:SetPoint("RIGHT", saveBtn, "LEFT", -4, 0)
 
     -- Row 2: Context Strip + AH Actions
     local bar2 = W.CreateCard(parent, nil, 36, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
@@ -869,6 +921,16 @@ function UI:BuildUI(parent)
     end, "default")
     swapAllBtn:SetPoint("RIGHT", riskBtn, "LEFT", -6, 0)
     self.swapAllBtn = swapAllBtn
+
+    local syncAllBtn = W.CreateButton(foot, P("同步到所有角色", "Sync All Chars"), 108, 24, function()
+        self:ShowSyncAllCharsModal()
+    end, "default")
+    syncAllBtn.tooltipText = P(
+        "将当前角色所有已保存的专精模板覆盖同步到本子账号下的所有角色（无法恢复）",
+        "Overwrite all characters on this sub-account with this character's saved spec templates (irreversible)"
+    )
+    syncAllBtn:SetPoint("RIGHT", swapAllBtn, "LEFT", -6, 0)
+    self.syncAllBtn = syncAllBtn
 end
 
 function UI:UpdateContextStrip()
@@ -1210,6 +1272,7 @@ function UI:RefreshAll()
     if self.raidDrop then self.raidDrop:SetText(Consumables.GetRaidLabel(c.raid)) end
     if self.farmBtn then self.farmBtn:SetStyle((c.tier ~= "prog") and "accent" or "default") end
     if self.progBtn then self.progBtn:SetStyle((c.tier == "prog") and "accent" or "default") end
+    if self.saveBtn then self.saveBtn:SetStyle(self.isCustomDirty and "accent" or "default") end
     if self.fillBtn then self.fillBtn:SetStyle((buyMode ~= "direct") and "accent" or "default") end
     if self.directBtn then self.directBtn:SetStyle((buyMode == "direct") and "accent" or "default") end
     if self.needHdrLbl then self.needHdrLbl:SetText((buyMode == "direct") and P("买量", "Buy") or P("需补", "Need")) end
@@ -1892,6 +1955,125 @@ function UI:ShowRestrictionModal(itemID, qty, unitPrice, totalPrice, blocks, war
 end
 
 -- Custom Template Actions
+function UI:SaveCurrentTemplate()
+    local c = GetCharCfg()
+    local g = GetGlobalCfg()
+    if c.sourceKind == "custom" and c.customTemplateId then
+        local tpl = FRT.DB and FRT.DB.FindPrepTemplate and FRT.DB:FindPrepTemplate(c.customTemplateId)
+        if not tpl then return false end
+        tpl.items = Compat.DeepCopy(self.workingList)
+        tpl.raidKey = c.raid
+        tpl.tierKey = c.tier
+        tpl.includeBombs = (g.includeBombs ~= false)
+        FRT.DB:SavePrepTemplate(tpl)
+        self.isCustomDirty = false
+        self:RefreshAll()
+        Compat.Print(P("已保存修改至模板: ", "Saved template: ") .. (tpl.name or "?"))
+        return true
+    end
+
+    local specKey = self:GetActiveSpecKey()
+    if not (FRT.DB and FRT.DB.SaveCharSpecTemplate) then return false end
+    FRT.DB:SaveCharSpecTemplate(specKey, {
+        items = self.workingList,
+        raidKey = c.raid,
+        tierKey = c.tier,
+        includeBombs = (g.includeBombs ~= false),
+    })
+    self.isCustomDirty = false
+    self:RefreshAll()
+    local info = FRT.SpecRules and FRT.SpecRules.SPECS and FRT.SpecRules.SPECS[specKey]
+    local sName = info and info.name or specKey
+    Compat.Print(P(
+        "已保存专精模板: " .. sName .. "（共 " .. tostring(#self.workingList) .. " 项）。",
+        "Saved spec template: " .. sName .. " (" .. tostring(#self.workingList) .. " items)."
+    ))
+    return true
+end
+
+function UI:ShowSyncAllCharsModal()
+    if not self.syncAllModal then
+        local m = W.CreateModal(P("确认同步到所有角色", "Confirm Sync to All Characters"), 460, 265)
+
+        local summaryLbl = W.CreateLabel(m.body, "", 11, Theme.COLORS.TEXT, "LEFT")
+        summaryLbl:SetPoint("TOPLEFT", 0, -4)
+        summaryLbl:SetPoint("TOPRIGHT", 0, -4)
+        summaryLbl:SetWordWrap(true)
+        m.summaryLbl = summaryLbl
+
+        local dirtyLbl = W.CreateLabel(m.body, "", 10, { 1.0, 0.72, 0.28, 1 }, "LEFT")
+        dirtyLbl:SetPoint("TOPLEFT", summaryLbl, "BOTTOMLEFT", 0, -10)
+        dirtyLbl:SetPoint("TOPRIGHT", summaryLbl, "BOTTOMRIGHT", 0, -10)
+        dirtyLbl:SetWordWrap(true)
+        m.dirtyLbl = dirtyLbl
+
+        local warnLbl = W.CreateLabel(
+            m.body,
+            P(
+                "确认将当前角色已保存的所有专精模板，同步覆盖到当前魔兽子账号下的所有角色吗？\n\n|cffff5555警告：其他角色上线后，其原有已保存的专精模板将被直接覆盖，且此操作无法恢复！|r\n\n（提示：受魔兽客户端存档机制限制，同步范围仅限当前同一魔兽子账号下的所有角色。）",
+                "Sync all saved spec templates from this character to ALL characters on this WoW sub-account?\n\n|cffff5555Warning: Other characters' existing saved spec templates will be overwritten on login. This cannot be undone!|r\n\n(Note: Due to WoW SavedVariables limits, syncing applies only to characters on the same sub-account.)"
+            ),
+            11,
+            Theme.COLORS.TEXT_DIM,
+            "LEFT"
+        )
+        warnLbl:SetPoint("TOPLEFT", dirtyLbl, "BOTTOMLEFT", 0, -12)
+        warnLbl:SetPoint("TOPRIGHT", dirtyLbl, "BOTTOMRIGHT", 0, -12)
+        warnLbl:SetWordWrap(true)
+
+        local cancelBtn = W.CreateButton(m.body, P("取消", "Cancel"), 80, 26, function()
+            m:Hide()
+        end, "default")
+        cancelBtn:SetPoint("BOTTOMRIGHT", -124, 0)
+
+        local confirmBtn = W.CreateButton(m.body, P("确认覆盖同步", "Overwrite All"), 116, 26, function()
+            local cnt = FRT.DB and FRT.DB.SyncAllCharSpecTemplatesToAccount and FRT.DB:SyncAllCharSpecTemplatesToAccount() or 0
+            m:Hide()
+            Compat.Print(P(
+                "已将当前角色的 " .. tostring(cnt) .. " 个专精模板同步至本子账号所有角色（其他角色上线后将自动覆盖生效，无法恢复）。",
+                "Synced " .. tostring(cnt) .. " spec template(s) to all characters on this sub-account (irreversible)."
+            ))
+        end, "danger")
+        confirmBtn:SetPoint("BOTTOMRIGHT", 0, 0)
+        m.confirmBtn = confirmBtn
+
+        self.syncAllModal = m
+    end
+
+    local m = self.syncAllModal
+    local savedMap = (FRT.DB and FRT.DB.GetAllCharSpecTemplates and FRT.DB:GetAllCharSpecTemplates()) or {}
+    local names = {}
+    for k, v in pairs(savedMap) do
+        if type(v) == "table" and type(v.items) == "table" then
+            local info = FRT.SpecRules and FRT.SpecRules.SPECS and FRT.SpecRules.SPECS[k]
+            names[#names + 1] = info and info.name or k
+        end
+    end
+    table.sort(names)
+
+    local count = #names
+    if count == 0 then
+        m.summaryLbl:SetText("|cffff6b6b" .. P("当前角色尚未保存任何专精模板，请先点击「保存」后再同步。", "No saved spec templates on this character yet. Click Save first.") .. "|r")
+        m.confirmBtn:SetEnabled(false)
+        m.confirmBtn:SetAlpha(0.45)
+    else
+        local preview = table.concat(names, "、")
+        m.summaryLbl:SetText(P("当前角色已保存专精模板 (" .. count .. " 个): ", "Saved spec templates (" .. count .. "): ") .. "|cff0cd29f" .. preview .. "|r")
+        m.confirmBtn:SetEnabled(true)
+        m.confirmBtn:SetAlpha(1)
+    end
+
+    if self.isCustomDirty then
+        m.dirtyLbl:SetText(P("注意：当前列表存在未保存修改，建议先点击「保存」后再同步。", "Note: You have unsaved changes. Save first before syncing."))
+        m.dirtyLbl:Show()
+    else
+        m.dirtyLbl:SetText("")
+        m.dirtyLbl:Hide()
+    end
+
+    m:Show()
+end
+
 function UI:HandleTemplateAction(action)
     local c = GetCharCfg()
     local g = GetGlobalCfg()
@@ -1900,16 +2082,7 @@ function UI:HandleTemplateAction(action)
         self:ShowSaveTemplateModal(nil, true)
         return
     elseif action == "save" then
-        if c.sourceKind ~= "custom" or not c.customTemplateId then return end
-        local tpl = FRT.DB:FindPrepTemplate(c.customTemplateId)
-        if not tpl then return end
-        tpl.items = Compat.DeepCopy(self.workingList)
-        tpl.raidKey = c.raid
-        tpl.tierKey = c.tier
-        tpl.includeBombs = (g.includeBombs ~= false)
-        FRT.DB:SavePrepTemplate(tpl)
-        self.isCustomDirty = false
-        Compat.Print(P("已保存修改至模板: ", "Saved template: ") .. (tpl.name or "?"))
+        self:SaveCurrentTemplate()
 
     elseif action == "rename" then
         if c.sourceKind ~= "custom" or not c.customTemplateId then return end
@@ -1960,8 +2133,17 @@ function UI:HandleTemplateAction(action)
         self:ShowImportTemplateModal()
 
     elseif action == "reset" then
-        self:LoadFromSource()
-        self:RefreshAll()
+        if c.sourceKind ~= "custom" then
+            if FRT.DB and FRT.DB.DeleteCharSpecTemplate then
+                FRT.DB:DeleteCharSpecTemplate(self:GetActiveSpecKey())
+            end
+            self:LoadFromSource(true)
+            self:RefreshAll()
+            Compat.Print(P("已恢复该专精的内置默认模板。", "Reset spec template to built-in defaults."))
+        else
+            self:LoadFromSource()
+            self:RefreshAll()
+        end
     end
 end
 
@@ -2007,6 +2189,7 @@ function UI:ShowSaveTemplateModal(existingTpl, isBlank)
                 })
                 c.sourceKind = "custom"
                 c.customTemplateId = saved.id
+                self.isCustomDirty = false
             end
             m:Hide()
             self:RefreshAll()
@@ -2094,72 +2277,268 @@ function UI:ShowImportTemplateModal()
     self.importModal:Show()
 end
 
--- Add Item Modal (Categorized library + custom ItemID/link)
+-- Add Item Modal (Indexed >=25 catalog with level/category/tag/BoP filters, paging + custom ItemID/link)
 function UI:ShowAddItemModal()
     if not self.addModal then
-        local m = W.CreateModal(P("添加消耗品到当前清单", "Add Consumable"), 520, 440)
+        local m = W.CreateModal(P("添加消耗品到当前清单", "Add Consumable"), 660, 500)
         m.filterCat = "all"
+        m.filterTier = "all"
+        m.filterTag = "all"
+        m.hideBoP = false
+        m.page = 1
+        m.PAGE_SIZE = 40
+        m.searchToken = 0
+        m.lastAddedText = ""
         m.itemRows = {}
 
-        local searchBox = W.CreateEditBox(m.body, 220, 24, P("搜索名称或物品ID...", "Search name or ID..."))
+        local function TierColorHex(tier)
+            if tier == "55-60" then return "f5b841" end
+            if tier == "45-54" then return "0cd29f" end
+            if tier == "35-44" then return "66b3ff" end
+            return "a0a8b0"
+        end
+
+        local function BuildTagPreview(meta)
+            if not meta or not meta.tags or not Consumables.GetTagLabel then return "" end
+            local parts = {}
+            local limit = 3
+            for i = 1, #meta.tags do
+                local tk = meta.tags[i]
+                if tk ~= "raid" or #parts == 0 then
+                    parts[#parts + 1] = Consumables.GetTagLabel(tk, true)
+                    if #parts >= limit then break end
+                end
+            end
+            return table.concat(parts, "/")
+        end
+
+        local function GetWorkingQty(itemID)
+            local wl = self.workingList
+            if not wl then return 0 end
+            for i = 1, #wl do
+                if wl[i].itemID == itemID then
+                    return tonumber(wl[i].qty) or 0
+                end
+            end
+            return 0
+        end
+
+        -- Row 1: Search + Category + Level Tier + Tag + Reset
+        local searchBox = W.CreateEditBox(m.body, 210, 24, P("搜索名称/英文/标签/等级/ID...", "Search name/tag/Lv/ID..."))
         searchBox:SetPoint("TOPLEFT", 0, -2)
         m.searchBox = searchBox
 
-        local catDrop
-        catDrop = W.CreateDropdown(m.body, 110, 24, function()
-            local out = { { text = P("全部分类", "All"), value = "all", selected = (m.filterCat == "all") } }
+        local catDrop, tierDrop, tagDrop
+        catDrop = W.CreateDropdown(m.body, 104, 24, function()
+            local stats = (Consumables.GetCatalogStats and Consumables.GetCatalogStats()) or { total = 0, byCat = {} }
+            local out = { { text = P("全部分类", "All Cat") .. " (" .. tostring(stats.total or 0) .. ")", value = "all", selected = (m.filterCat == "all") } }
             for i = 1, #Consumables.CATEGORY_ORDER do
                 local ck = Consumables.CATEGORY_ORDER[i]
+                local cnt = (stats.byCat and stats.byCat[ck]) or 0
+                if cnt > 0 then
+                    out[#out + 1] = {
+                        text = Consumables.GetCategoryLabel(ck) .. " (" .. tostring(cnt) .. ")",
+                        value = ck,
+                        selected = (m.filterCat == ck),
+                    }
+                end
+            end
+            return out
+        end, function(val)
+            m.filterCat = val
+            m.page = 1
+            catDrop:SetText((val == "all") and P("全部分类", "All Cat") or Consumables.GetCategoryLabel(val))
+            m:RenderCatalog()
+        end, P("全部分类", "All Cat"))
+        catDrop:SetPoint("LEFT", searchBox, "RIGHT", 6, 0)
+
+        tierDrop = W.CreateDropdown(m.body, 106, 24, function()
+            local stats = (Consumables.GetCatalogStats and Consumables.GetCatalogStats()) or { total = 0, byTier = {} }
+            local tiers = Consumables.LEVEL_TIERS or { { key = "all", zh = "全部等级", en = "All Lv" } }
+            local out = {}
+            for i = 1, #tiers do
+                local ti = tiers[i]
+                local cnt = (ti.key == "all") and (stats.total or 0) or ((stats.byTier and stats.byTier[ti.key]) or 0)
                 out[#out + 1] = {
-                    text = Consumables.GetCategoryLabel(ck),
-                    value = ck,
-                    selected = (m.filterCat == ck),
+                    text = P(ti.zh, ti.en) .. " (" .. tostring(cnt) .. ")",
+                    value = ti.key,
+                    selected = (m.filterTier == ti.key),
                 }
             end
             return out
-        end, function(val, item)
-            m.filterCat = val
-            catDrop:SetText(item.text or val)
+        end, function(val)
+            m.filterTier = val
+            m.page = 1
+            tierDrop:SetText(Consumables.GetLevelTierLabel and Consumables.GetLevelTierLabel(val) or P("全部等级", "All Lv"))
             m:RenderCatalog()
-        end, P("全部分类", "All"))
-        catDrop:SetPoint("LEFT", searchBox, "RIGHT", 8, 0)
+        end, P("全部等级", "All Lv"))
+        tierDrop:SetPoint("LEFT", catDrop, "RIGHT", 6, 0)
 
+        tagDrop = W.CreateDropdown(m.body, 106, 24, function()
+            local stats = (Consumables.GetCatalogStats and Consumables.GetCatalogStats()) or { total = 0, byTag = {} }
+            local tags = Consumables.CATALOG_TAGS or { { key = "all", zh = "全部标签", en = "All Tags" } }
+            local out = {}
+            for i = 1, #tags do
+                local tg = tags[i]
+                local cnt = (tg.key == "all") and (stats.total or 0) or ((stats.byTag and stats.byTag[tg.key]) or 0)
+                out[#out + 1] = {
+                    text = P(tg.zh, tg.en) .. " (" .. tostring(cnt) .. ")",
+                    value = tg.key,
+                    selected = (m.filterTag == tg.key),
+                }
+            end
+            return out
+        end, function(val)
+            m.filterTag = val
+            m.page = 1
+            tagDrop:SetText(Consumables.GetTagLabel and Consumables.GetTagLabel(val, false) or P("全部标签", "All Tags"))
+            m:RenderCatalog()
+        end, P("全部标签", "All Tags"))
+        tagDrop:SetPoint("LEFT", tierDrop, "RIGHT", 6, 0)
+
+        local hideBoPToggle
+        local resetBtn = W.CreateButton(m.body, P("重置", "Reset"), 52, 24, function()
+            m.filterCat = "all"
+            m.filterTier = "all"
+            m.filterTag = "all"
+            m.hideBoP = false
+            m.page = 1
+            m.lastAddedText = ""
+            searchBox:SetText("")
+            catDrop:SetText(P("全部分类", "All Cat"))
+            tierDrop:SetText(P("全部等级", "All Lv"))
+            tagDrop:SetText(P("全部标签", "All Tags"))
+            if hideBoPToggle and hideBoPToggle.SetChecked then
+                hideBoPToggle:SetChecked(false)
+            end
+            m:RenderCatalog()
+        end, "default")
+        resetBtn:SetPoint("LEFT", tagDrop, "RIGHT", 6, 0)
+
+        -- Row 2: Stats line + Hide BoP toggle
+        local statsLbl = W.CreateLabel(m.body, "", 10, Theme.COLORS.TEXT_DIM, "LEFT")
+        statsLbl:SetPoint("TOPLEFT", 2, -35)
+        statsLbl:SetWidth(490)
+        m.statsLbl = statsLbl
+
+        hideBoPToggle = W.CreateToggle(m.body, false, function(val)
+            m.hideBoP = val and true or false
+            m.page = 1
+            m:RenderCatalog()
+        end)
+        hideBoPToggle:SetPoint("TOPRIGHT", -2, -32)
+        local bopLbl = W.CreateLabel(m.body, P("仅可交易", "Tradable"), 10, Theme.COLORS.TEXT_DIM, "RIGHT")
+        bopLbl:SetPoint("RIGHT", hideBoPToggle, "LEFT", -6, 0)
+
+        -- List Card
         local listCard = W.CreateCard(m.body, nil, nil, { 0.035, 0.032, 0.028, 0.96 }, Theme.COLORS.BORDER)
-        listCard:SetPoint("TOPLEFT", 0, -34)
-        listCard:SetPoint("BOTTOMRIGHT", 0, 42)
+        listCard:SetPoint("TOPLEFT", 0, -58)
+        listCard:SetPoint("BOTTOMRIGHT", 0, 70)
         local sf = W.CreateScrollFrame(listCard)
         sf:SetPoint("TOPLEFT", 4, -4)
         sf:SetPoint("BOTTOMRIGHT", -4, 4)
         m.sf = sf
 
+        -- Pagination bar
+        local prevBtn = W.CreateButton(m.body, P("上一页", "Prev"), 68, 22, function()
+            if m.page > 1 then
+                m.page = m.page - 1
+                m:RenderCatalog(true)
+            end
+        end, "default")
+        prevBtn:SetPoint("BOTTOMLEFT", 0, 40)
+        m.prevBtn = prevBtn
+
+        local nextBtn = W.CreateButton(m.body, P("下一页", "Next"), 68, 22, function()
+            if m.totalPages and m.page < m.totalPages then
+                m.page = m.page + 1
+                m:RenderCatalog(true)
+            end
+        end, "default")
+        nextBtn:SetPoint("BOTTOMRIGHT", 0, 40)
+        m.nextBtn = nextBtn
+
+        local pageLbl = W.CreateLabel(m.body, "", 10, Theme.COLORS.TEXT_DIM, "CENTER")
+        pageLbl:SetPoint("LEFT", prevBtn, "RIGHT", 8, 0)
+        pageLbl:SetPoint("RIGHT", nextBtn, "LEFT", -8, 0)
+        m.pageLbl = pageLbl
+
+        -- Bottom custom ID / link bar
         local customLbl = W.CreateLabel(m.body, P("自定义ID/链接:", "Custom ID/Link:"), 10, Theme.COLORS.TEXT_DIM)
         customLbl:SetPoint("BOTTOMLEFT", 0, 8)
-        local idBox = W.CreateEditBox(m.body, 150, 24, P("物品ID或链接", "ItemID or link"))
+        local idBox = W.CreateEditBox(m.body, 190, 24, P("物品ID或链接", "ItemID or link"))
         idBox:SetPoint("LEFT", customLbl, "RIGHT", 6, 0)
-        local qBox = W.CreateEditBox(m.body, 52, 24, "1")
+        local qBox = W.CreateEditBox(m.body, 56, 24, "1")
         qBox:SetPoint("LEFT", idBox, "RIGHT", 6, 0)
         qBox:SetText("10")
-        local addCustomBtn = W.CreateButton(m.body, P("添加", "Add"), 60, 24, function()
+        local addCustomBtn = W.CreateButton(m.body, P("添加", "Add"), 64, 24, function()
             local raw = idBox:GetText() or ""
             local id = tonumber(raw:match("item:(%d+)")) or tonumber(raw:match("(%d+)"))
             local qty = math.max(1, math.floor(tonumber(qBox:GetText()) or 1))
             if id and id > 0 then
                 self:AddItemToWorkingList(id, qty)
                 idBox:SetText("")
-                m:Hide()
+                m.lastAddedText = Consumables.GetItemName(id) .. " x" .. tostring(qty)
+                m:RenderCatalog()
             end
         end, "accent")
         addCustomBtn:SetPoint("LEFT", qBox, "RIGHT", 6, 0)
 
-        searchBox.onTextChanged = function() m:RenderCatalog() end
+        -- Debounced search (0.12s)
+        searchBox.onTextChanged = function()
+            m.searchToken = m.searchToken + 1
+            local token = m.searchToken
+            m.page = 1
+            if _G.C_Timer and _G.C_Timer.After then
+                _G.C_Timer.After(0.12, function()
+                    if m.searchToken == token and m:IsShown() then
+                        m:RenderCatalog(true)
+                    end
+                end)
+            else
+                m:RenderCatalog(true)
+            end
+        end
 
-        m.RenderCatalog = function()
+        m.RenderCatalog = function(_, resetScroll)
             for i = 1, #m.itemRows do m.itemRows[i]:Hide() end
-            local list = Consumables.GetCatalogList(m.filterCat, searchBox:GetText() or "")
+            local list = Consumables.GetCatalogList(m.filterCat, searchBox:GetText() or "", {
+                lvlTier = m.filterTier,
+                tag = m.filterTag,
+                hideBoP = m.hideBoP,
+            })
+            local stats = (Consumables.GetCatalogStats and Consumables.GetCatalogStats()) or { total = #list }
+            local totalFound = #list
+            local totalPages = math.max(1, math.ceil(totalFound / m.PAGE_SIZE))
+            if m.page > totalPages then m.page = totalPages end
+            if m.page < 1 then m.page = 1 end
+            m.totalPages = totalPages
+
+            local startIdx = (m.page - 1) * m.PAGE_SIZE + 1
+            local endIdx = math.min(totalFound, startIdx + m.PAGE_SIZE - 1)
+
+            local statMsg = P("索引命中 ", "Matched ") .. tostring(totalFound) .. " / " .. tostring(stats.total or totalFound) .. P(" 项", " items")
+            if m.lastAddedText and m.lastAddedText ~= "" then
+                statMsg = statMsg .. "  |cff0cd29f|  " .. P("已加入: ", "Added: ") .. m.lastAddedText .. "|r"
+            end
+            m.statsLbl:SetText(statMsg)
+
+            if totalFound == 0 then
+                m.pageLbl:SetText(P("无匹配项", "No matches"))
+            else
+                m.pageLbl:SetText(P("第 ", "Page ") .. tostring(m.page) .. " / " .. tostring(totalPages) .. P(" 页 (", " (") .. tostring(startIdx) .. "-" .. tostring(endIdx) .. " / " .. tostring(totalFound) .. ")")
+            end
+            m.prevBtn:SetEnabled(m.page > 1)
+            m.prevBtn:SetAlpha((m.page > 1) and 1 or 0.45)
+            m.nextBtn:SetEnabled(m.page < totalPages)
+            m.nextBtn:SetAlpha((m.page < totalPages) and 1 or 0.45)
+
             local y = 0
-            for i = 1, #list do
+            local rowIdx = 0
+            for i = startIdx, endIdx do
+                rowIdx = rowIdx + 1
                 local meta = list[i]
-                local r = m.itemRows[i]
+                local r = m.itemRows[rowIdx]
                 if not r then
                     r = CreateFrame("Frame", nil, sf.content)
                     r:SetHeight(26)
@@ -2172,17 +2551,23 @@ function UI:ShowAddItemModal()
                     r:SetScript("OnEnter", function(selfRow)
                         selfRow.hl:Show()
                         if not selfRow.meta then return end
+                        local dm = selfRow.meta
                         _G.GameTooltip:SetOwner(selfRow, "ANCHOR_RIGHT")
-                        _G.GameTooltip:SetItemByID(selfRow.meta.id)
-                        if selfRow.meta.noteZH or selfRow.meta.noteEN then
-                            _G.GameTooltip:AddLine(" ")
-                            _G.GameTooltip:AddLine("FRT: " .. P(selfRow.meta.noteZH or "", selfRow.meta.noteEN or ""), 0.45, 0.85, 0.72, true)
+                        _G.GameTooltip:SetItemByID(dm.id)
+                        _G.GameTooltip:AddLine(" ")
+                        local lvlStr = (dm.reqLevel and dm.reqLevel > 0) and ("Lv" .. dm.reqLevel) or ("iLvl " .. tostring(dm.ilvl or dm.lvl or 0))
+                        local tagStr = BuildTagPreview(dm)
+                        local metaLine = lvlStr .. " | " .. Consumables.GetCategoryLabel(dm.cat)
+                        if tagStr ~= "" then metaLine = metaLine .. " | " .. tagStr end
+                        _G.GameTooltip:AddLine("FRT: " .. metaLine, 0.95, 0.80, 0.35, true)
+                        if dm.noteZH or dm.noteEN then
+                            _G.GameTooltip:AddLine(P(dm.noteZH or "", dm.noteEN or ""), 0.45, 0.85, 0.72, true)
                         end
-                        local pInfo = AH:GetPriceInfo(selfRow.meta.id, 1)
+                        local pInfo = AH:GetPriceInfo(dm.id, 1)
                         if pInfo and pInfo.unitPrice then
                             _G.GameTooltip:AddLine(P("参考单价: ", "Price: ") .. AH.FormatMoney(pInfo.unitPrice) .. " (" .. AH.GetSourceLabel(pInfo.source) .. ")", 0.9, 0.9, 0.9, true)
                         end
-                        local baseRec = AH:GetBaselineInfo(selfRow.meta.id)
+                        local baseRec = AH:GetBaselineInfo(dm.id)
                         if baseRec and baseRec.baseline and baseRec.baseline > 0 then
                             _G.GameTooltip:AddLine(P("历史参考价: ", "Baseline: ") .. AH.FormatMoney(baseRec.baseline), 0.72, 0.82, 0.72, true)
                         end
@@ -2195,39 +2580,74 @@ function UI:ShowAddItemModal()
                     r.icon = r:CreateTexture(nil, "ARTWORK")
                     r.icon:SetSize(20, 20)
                     r.icon:SetPoint("LEFT", 6, 0)
+                    r.lvl = W.CreateLabel(r, "", 10, Theme.COLORS.TEXT_DIM, "CENTER")
+                    r.lvl:SetPoint("LEFT", 30, 0)
+                    r.lvl:SetWidth(42)
                     r.name = W.CreateLabel(r, "", 11, Theme.COLORS.TEXT, "LEFT")
-                    r.name:SetPoint("LEFT", 32, 0)
-                    r.name:SetWidth(220)
+                    r.name:SetPoint("LEFT", 74, 0)
+                    r.name:SetWidth(188)
                     r.cat = W.CreateLabel(r, "", 10, Theme.COLORS.TEXT_DIM, "LEFT")
-                    r.cat:SetPoint("LEFT", 256, 0)
-                    r.cat:SetWidth(140)
+                    r.cat:SetPoint("LEFT", 266, 0)
+                    r.cat:SetWidth(278)
                     r.btn = W.CreateButton(r, P("加入", "Add"), 54, 20, function()
                         if r.meta then
-                            self:AddItemToWorkingList(r.meta.id, (r.meta.cat == "ammo") and 200 or 10)
-                            m:Hide()
+                            local defQty = Consumables.GetDefaultAddQty and Consumables.GetDefaultAddQty(r.meta) or ((r.meta.cat == "ammo") and 200 or 10)
+                            self:AddItemToWorkingList(r.meta.id, defQty)
+                            m.lastAddedText = Consumables.GetItemName(r.meta.id) .. " x" .. tostring(defQty)
+                            m:RenderCatalog()
                         end
                     end, "default")
                     r.btn:SetPoint("RIGHT", -6, 0)
-                    m.itemRows[i] = r
+                    m.itemRows[rowIdx] = r
                 end
                 r.meta = meta
                 r:SetPoint("TOPLEFT", 0, -y)
                 r:SetPoint("TOPRIGHT", -6, -y)
-                Theme:SetBackdrop(r, (i % 2 == 1) and Theme.COLORS.BG_ROW_ODD or Theme.COLORS.BG_ROW_EVEN, { 1, 1, 1, 0.03 }, 1)
+                Theme:SetBackdrop(r, (rowIdx % 2 == 1) and Theme.COLORS.BG_ROW_ODD or Theme.COLORS.BG_ROW_EVEN, { 1, 1, 1, 0.03 }, 1)
                 r.icon:SetTexture(Consumables.GetItemIcon(meta.id))
-                r.name:SetText(Consumables.GetItemName(meta.id))
-                r.cat:SetText(Consumables.GetCategoryLabel(meta.cat) .. " | " .. P(meta.noteZH or "", meta.noteEN or ""))
+
+                local lvlText
+                if meta.reqLevel and meta.reqLevel > 0 then
+                    lvlText = "Lv" .. tostring(meta.reqLevel)
+                else
+                    lvlText = "i" .. tostring(meta.ilvl or meta.lvl or 0)
+                end
+                r.lvl:SetText("|cff" .. TierColorHex(meta.lvlTier) .. lvlText .. "|r")
+
+                local inQty = GetWorkingQty(meta.id)
+                local dispName = Consumables.GetItemName(meta.id)
+                if inQty > 0 then
+                    r.name:SetText("|cff0cd29f" .. dispName .. "|r")
+                    r.btn:SetText(P("再加", "Add+"))
+                else
+                    r.name:SetText(dispName)
+                    r.btn:SetText(P("加入", "Add"))
+                end
+
+                local tagStr = BuildTagPreview(meta)
+                local infoText = Consumables.GetCategoryLabel(meta.cat)
+                if tagStr ~= "" then
+                    infoText = infoText .. " | " .. tagStr
+                end
+                local note = P(meta.noteZH or "", meta.noteEN or "")
+                if note ~= "" then
+                    infoText = infoText .. " | " .. note
+                end
+                r.cat:SetText(infoText)
                 r:Show()
                 y = y + 28
             end
             sf.content:SetHeight(math.max(40, y + 6))
+            if resetScroll and sf.SetVerticalScroll then
+                sf:SetVerticalScroll(0)
+            end
             sf:UpdateThumb()
         end
 
         self.addModal = m
     end
 
-    self.addModal:RenderCatalog()
+    self.addModal:RenderCatalog(true)
     self.addModal:Show()
 end
 

@@ -200,6 +200,31 @@ do
         end
         return false
     end
+
+    function MockRaid:SetSubgroupByIndex(idx, newGroup)
+        local m = self.members[idx]
+        if not m then return false end
+        m.subgroup = newGroup
+        return true
+    end
+
+    function MockRaid:SwapByIndex(idxA, idxB)
+        local a = self.members[idxA]
+        local b = self.members[idxB]
+        if not a or not b or idxA == idxB then return false end
+        if idxA == 1 or idxB == 1 then
+            a.subgroup, b.subgroup = b.subgroup, a.subgroup
+        else
+            local subA, subB = a.subgroup, b.subgroup
+            local rIdxA, rIdxB = a.raidIndex, b.raidIndex
+            self.members[idxA], self.members[idxB] = b, a
+            b.subgroup = subA
+            a.subgroup = subB
+            b.raidIndex = rIdxA
+            a.raidIndex = rIdxB
+        end
+        return true
+    end
 end
 
 local TalentScanner = {}

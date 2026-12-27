@@ -139,23 +139,57 @@ function Matcher.MatchTemplate(template, members)
     return assignments, unassigned, missingSlots
 end
 
--- Convert assignments into targetGroup map { [memberName] = subgroup }
+-- Convert assignments into targetGroup map { [memberName] = subgroup },
+-- lockedMap (explicitly matched template members), and desiredGroups (1-5 intra-group order).
 function Matcher.BuildMovePlan(assignments, members)
     local currentGroup = {}
     for i = 1, #members do
         currentGroup[members[i].name] = members[i].subgroup
     end
     local targetMap = {}
+    local lockedMap = {}
+    local desiredGroups = { {}, {}, {}, {}, {}, {}, {}, {} }
     local movesNeeded = 0
+
+    local ordered = {}
     for _, a in pairs(assignments) do
-        if a and a.member and a.group then
-            targetMap[a.member.name] = a.group
-            if currentGroup[a.member.name] and currentGroup[a.member.name] ~= a.group then
+        if a and a.member and a.group and a.group >= 1 and a.group <= 8 then
+            ordered[#ordered + 1] = a
+        end
+    end
+    table.sort(ordered, function(x, y)
+        if x.group ~= y.group then return x.group < y.group end
+        return (x.pos or 99) < (y.pos or 99)
+    end)
+
+    for i = 1, #ordered do
+        local a = ordered[i]
+        local nm = a.member.name
+        if not targetMap[nm] then
+            targetMap[nm] = a.group
+            lockedMap[nm] = a.group
+            desiredGroups[a.group][#desiredGroups[a.group] + 1] = nm
+            if currentGroup[nm] and currentGroup[nm] ~= a.group then
                 movesNeeded = movesNeeded + 1
             end
         end
     end
-    return targetMap, movesNeeded
+
+    -- Pack any unmatched raid members into open slots so native 1-5 ordering has a complete plan
+    for i = 1, #members do
+        local nm = members[i].name
+        if nm and not targetMap[nm] then
+            for g = 1, 8 do
+                if #desiredGroups[g] < 5 then
+                    targetMap[nm] = g
+                    desiredGroups[g][#desiredGroups[g] + 1] = nm
+                    break
+                end
+            end
+        end
+    end
+
+    return targetMap, movesNeeded, lockedMap, desiredGroups
 end
 
 -- Capture current raid into a template

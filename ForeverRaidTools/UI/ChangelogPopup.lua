@@ -14,6 +14,53 @@ end
 
 local CHANGELOG_ENTRIES = {
     {
+        version = "0.4.0",
+        date = "2026-12-27",
+        sections = {
+            {
+                kind = "added",
+                titleZH = "新增功能",
+                titleEN = "Added",
+                itemsZH = {
+                    "新增「原生组内排位(1-5)」开关（默认开启）：通过三步借位交换直接调整暴雪原生团队顺序（1-1 ~ 8-5），原生框体、EUI、ElvUI、Cell 以及未装插件队友看到的顺位完全一致。优先处理 raid1 锚点避免冲突，内置服务器不支持原生索引交换的自动回退保护与系统节流自动退避续跑；离线模拟团队（MockRaid）同步支持按索引交换模拟组内顺位变动。",
+                    "扩充并精简战备物资消耗品库至 352 项、12 类纯消耗品（新增饮料、卷轴、绷带分类，移除护甲片与杂项分类）：升级「添加消耗品」弹窗支持分类/等级段/标签/仅可交易筛选、多关键词防抖搜索、分页浏览与连续加入。",
+                    "战备物资页底部新增「同步到所有角色」按钮与二级危险确认框：可将当前角色已保存的所有专精模板覆盖同步至当前子账号下的所有角色（其他角色上线后自动生效，覆盖后无法恢复）。",
+                },
+                itemsEN = {
+                    "Added Native 1-5 Order toggle (on by default): uses 3-swap pivots to reorder real Blizzard raid slots (1-1~8-5) across Blizzard, EUI, ElvUI, Cell, and teammates without FRT. Prioritizes raid1 anchor placement with runtime fallback, throttle backoff, and MockRaid index-based swaps.",
+                    "Expanded and streamlined the consumables catalog to 352 verified Lv25+ items across 12 pure consumable categories (added Drink, Scroll, and Bandage; removed Armor Kit and Other), upgrading the Add Consumable modal with category/level/tag/tradable filters, debounced multi-keyword search, paging, and batch adding.",
+                    "Added Sync All Chars button with a destructive confirmation modal to overwrite all characters on the current sub-account with this character's saved spec templates on login (irreversible).",
+                },
+            },
+            {
+                kind = "fixed",
+                titleZH = "问题修复",
+                titleEN = "Fixed",
+                itemsZH = {
+                    "修复战备物资模板保存与重载故障：顶栏新增直接「保存」按钮（支持专精模板与自定义模板，有未保存改动时自动高亮），切回已保存专精不再重置回默认模板，并修复重载界面后自定义模板显示为空列表的问题；「管理 -> 恢复预设默认」可清除当前专精覆盖回到内置默认。",
+                    "修复「低价同效」误把高档消耗品替换成低档物品的问题（如 45 级法伤食物烤鲑鱼/炖龙虾被替换成 35 级夜鳞鱼汤、大鱼片被替换成水煮阳鳞鲑鱼），并在同效比价中增加禁止跨等级降档保护。",
+                    "修复「缺Buff补剂」将密集阵药剂与牧师耐力绑定冲突的问题：密集阵药剂不与牧师真言术：韧冲突，保持全专精常驻推荐，缺Buff补剂仅保留缺精神（先知药剂）与缺智力（夜枭药剂）。",
+                },
+                itemsEN = {
+                    "Fixed consumables template saving and reload bugs: added direct Save button (supports both per-spec and custom templates, highlighted when dirty), prevented resetting saved spec templates on switch, and fixed empty custom lists after /reload.",
+                    "Fixed Cheaper Equivalent incorrectly downgrading high-tier consumables to lower-tier items (e.g. Lv45 spell power food to Lv35 Nightfin Soup, Mightfish Steak to Poached Sunscale Salmon), and added a strict required-level anti-downgrade guard.",
+                    "Decoupled Elixir of Phalanx (250329) from Priest Fortitude in Missing Buff Elixirs: Phalanx stacks with Fortitude and remains a default elixir across all 29 specs; Missing Buff Elixirs now covers Spirit (Sages) and Intellect (Owl) only.",
+                },
+            },
+            {
+                kind = "improved",
+                titleZH = "特别致谢",
+                titleEN = "Acknowledgements",
+                itemsZH = {
+                    "原生组内 1-5 排位的 raid1 锚点与三步借位交换思路灵感来源于正式服插件 Yishier（作者：一十二 / Yishier12），在此特别致谢！",
+                },
+                itemsEN = {
+                    "Special thanks to Yishier (Yishier12) for the raid1-anchor and 3-swap pivot intra-group slot ordering idea.",
+                },
+            },
+        },
+    },
+    {
         version = "0.3.4",
         date = "2026-12-26",
         sections = {
@@ -444,7 +491,7 @@ function ChangelogPopup:Build()
         return items
     end, function(val)
         self:RenderEntry(val)
-    end, "v" .. (FRT.version or "0.3.4"))
+    end, "v" .. (FRT.version or "0.4.0"))
     verDrop:SetPoint("RIGHT", closeBtn, "LEFT", -10, 0)
     self.verDrop = verDrop
 

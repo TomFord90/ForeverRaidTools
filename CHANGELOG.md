@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.0 (2026-12-27)
+
+### Added
+- **Native 1-5 Intra-Group Raid Slot Ordering (`Modules/Roster/GroupSorter.lua`, `Modules/Roster/Matcher.lua`, `Modules/Roster/RosterUI.lua`, `Modules/Roster/TalentScanner.lua`)**: Added a **Native 1-5 Order** toggle (enabled by default) that reorders real Blizzard raid indices (`1-1` through `8-5`) via 3-swap pivots so Blizzard, EllesmereUI, ElvUI, Cell, and teammates without FRT all see the exact same order. Prioritizes `raid1` anchor placement, includes empty-group pivot fallback, runtime self-check fallback (`_nativeSlotUnsupported`) to batched subgroup sorting, automatic `ERR_GROUP_ACTION_THROTTLED` backoff, and index-based `MockRaid` swaps.
+- **352-Item Pure Consumables Catalog (`Data/ConsumablesCatalog.lua`, `Modules/ConsumablesUI.lua`)**: Expanded and streamlined the consumables catalog to 352 verified Lv25+ Classic and WoW Forever items across 12 pure consumable categories (added Drink, Scroll, and Bandage; removed Armor Kit and Other). Upgraded the Add Consumable modal with category/level-tier/tag/tradable filters, debounced multi-keyword search, paging, and batch adding.
+- **Cross-Character Template Sync (`Modules/ConsumablesUI.lua`, `Core/DB.lua`)**: Added a **Sync All Chars** button with a destructive confirmation modal to overwrite all characters on the current sub-account with this character's saved spec templates on login (irreversible).
+
+### Fixed
+- **Consumables Template Saving & Reload Persistence (`Modules/ConsumablesUI.lua`, `Core/DB.lua`)**: Added a direct **Save** button supporting both per-spec and custom templates (highlighted when dirty), stopped resetting saved spec templates when switching specs, fixed empty custom lists after `/reload`, and allowed **Menu -> Restore Default** to clear per-spec overrides.
+- **Cheaper Equivalent Anti-Downgrade Guard (`Data/Consumables.lua`)**: Fixed Cheaper Equivalent incorrectly downgrading high-tier consumables to lower-tier items (e.g. Lv45 spell power food to Lv35 Nightfin Soup, Mightfish Steak to Poached Sunscale Salmon) by enforcing a required-level guard.
+- **Elixir of Phalanx Decoupling (`Data/Consumables.lua`)**: Decoupled Elixir of Phalanx (`250329`) from Priest Fortitude in Missing Buff Elixirs; Phalanx stacks with Fortitude and remains a default elixir across all 29 specs, leaving Spirit (Sages) and Intellect (Owl) in Missing Buff Elixirs.
+
+### Acknowledgements
+- Special thanks to **Yishier (Yishier12)** for the `raid1`-anchor and 3-swap pivot intra-group slot ordering idea.
+
 ## v0.3.4 (2026-12-26)
 
 ### Improved

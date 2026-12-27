@@ -11,21 +11,24 @@ local function P(zh, en)
 end
 
 local CATEGORY_ORDER = {
-    "flask", "elixir", "food", "weapon", "potion", "rune", "resist", "bomb", "ammo", "other",
+    "flask", "elixir", "food", "drink", "weapon", "potion", "resist", "scroll", "rune", "bandage", "bomb", "ammo",
 }
 Consumables.CATEGORY_ORDER = CATEGORY_ORDER
 
 local CATEGORY_LABELS = {
-    flask  = { zh = "合剂", en = "Flask" },
-    elixir = { zh = "药剂", en = "Elixir" },
-    food   = { zh = "食物", en = "Food" },
-    weapon = { zh = "武器", en = "Weapon" },
-    potion = { zh = "药水", en = "Potion" },
-    rune   = { zh = "符文", en = "Rune" },
-    resist = { zh = "抗性", en = "Resist" },
-    bomb   = { zh = "炸药", en = "Bomb" },
-    ammo   = { zh = "弹药", en = "Ammo" },
-    other  = { zh = "其他", en = "Other" },
+    flask   = { zh = "合剂",   en = "Flask" },
+    elixir  = { zh = "药剂",   en = "Elixir" },
+    food    = { zh = "食物",   en = "Food" },
+    drink   = { zh = "饮料",   en = "Drink" },
+    weapon  = { zh = "武器",   en = "Weapon" },
+    potion  = { zh = "药水",   en = "Potion" },
+    resist  = { zh = "抗性",   en = "Resist" },
+    scroll  = { zh = "卷轴",   en = "Scroll" },
+    rune    = { zh = "符文",   en = "Rune" },
+    bandage = { zh = "绷带",   en = "Bandage" },
+    bomb    = { zh = "炸药",   en = "Bomb" },
+    ammo    = { zh = "弹药",   en = "Ammo" },
+    other   = { zh = "其他",   en = "Other" }, -- fallback label for arbitrary custom ItemIDs only
 }
 
 function Consumables.GetCategoryLabel(cat)
@@ -47,7 +50,7 @@ local ITEMS = {
     [274276] = { id = 274276, nameZH = "自然迅捷合剂",     nameEN = "Flask of Natural Swiftness",     cat = "flask", zoneOnly = "hyjal_deep", noteZH = "+2%急速 +30耐(仅海山/深穴)", noteEN = "+2% Haste +30 Stam (Hyjal/Deep)" },
 
     -- Elixirs (1h, lost on death)
-    [250329] = { id = 250329, nameZH = "密集阵药剂",       nameEN = "Elixir of Phalanx",              cat = "elixir", noteZH = "+400生命 +500护甲(1h)", noteEN = "+400 HP +500 Armor (1h)" },
+    [250329] = { id = 250329, nameZH = "密集阵药剂",       nameEN = "Elixir of Phalanx",              cat = "elixir", noteZH = "+400生命 +500护甲(1h, 不与牧师耐力冲突)", noteEN = "+400 HP +500 Armor (1h, stacks with Fortitude)" },
     [250351] = { id = 250351, nameZH = "灰熊药剂",         nameEN = "Elixir of the Grizzly",          cat = "elixir", noteZH = "+25力量 +2%爆击(1h)", noteEN = "+25 Str +2% Crit (1h)" },
     [13452]  = { id = 13452,  nameZH = "猫鼬药剂",         nameEN = "Elixir of the Mongoose",         cat = "elixir", noteZH = "+25敏捷 +2%爆击(1h)", noteEN = "+25 Agi +2% Crit (1h)" },
     [9206]   = { id = 9206,   nameZH = "巨人药剂",         nameEN = "Elixir of Giants",               cat = "elixir", noteZH = "+25力量(1h)", noteEN = "+25 Str (1h)" },
@@ -69,9 +72,9 @@ local ITEMS = {
 
     -- Food (grouped by equivalent Well Fed stats on WoW Forever 16001)
     [249870] = { id = 249870, nameZH = "先知茶",           nameEN = "Sage's Tea",                     cat = "food", statGroup = "food_heal_44", noteZH = "+44治疗强度(15分钟)", noteEN = "+44 Healing Power (15m)" },
-    [13935]  = { id = 13935,  nameZH = "烤鲑鱼",           nameEN = "Baked Salmon",                   cat = "food", statGroup = "food_sp_28",   noteZH = "+28法术伤害", noteEN = "+28 Spell Damage" },
-    [13933]  = { id = 13933,  nameZH = "炖龙虾",           nameEN = "Lobster Stew",                   cat = "food", statGroup = "food_sp_28",   noteZH = "+28法术伤害", noteEN = "+28 Spell Damage" },
-    [13931]  = { id = 13931,  nameZH = "夜鳞鱼汤",         nameEN = "Nightfin Soup",                  cat = "food", statGroup = "food_sp_28",   noteZH = "+28法术伤害(无限服改动)", noteEN = "+28 Spell Damage (Forever)" },
+    [13935]  = { id = 13935,  nameZH = "烤鲑鱼",           nameEN = "Baked Salmon",                   cat = "food", statGroup = "food_sp_45",   noteZH = "顶级法伤食物(Lv45)", noteEN = "Top Spell Damage (Lv45)" },
+    [13933]  = { id = 13933,  nameZH = "炖龙虾",           nameEN = "Lobster Stew",                   cat = "food", statGroup = "food_sp_45",   noteZH = "顶级法伤食物(Lv45)", noteEN = "Top Spell Damage (Lv45)" },
+    [13931]  = { id = 13931,  nameZH = "夜鳞鱼汤",         nameEN = "Nightfin Soup",                  cat = "food", noteZH = "中级法伤食物(Lv35)", noteEN = "Mid Spell Damage (Lv35)" },
     [274971] = { id = 274971, nameZH = "咸水海鲜炖肉",     nameEN = "Briny Seafood Stew",             cat = "food", noteZH = "法伤食物(200级)", noteEN = "Spell power food (200)" },
     [250068] = { id = 250068, nameZH = "美味海龟肉汤",     nameEN = "Savory Turtle Bisque",           cat = "food", statGroup = "food_stam_20", noteZH = "+20耐力食物", noteEN = "+20 Stamina" },
     [250081] = { id = 250081, nameZH = "蛤蜊扁面条",       nameEN = "Clam Linguine",                  cat = "food", statGroup = "food_stam_20", noteZH = "+20耐力食物", noteEN = "+20 Stamina" },
@@ -82,8 +85,8 @@ local ITEMS = {
     [20452]  = { id = 20452,  nameZH = "沙漠肉丸子",       nameEN = "Smoked Desert Dumplings",        cat = "food", statGroup = "food_str_20",  noteZH = "+20力量食物", noteEN = "+20 Strength" },
     [250069] = { id = 250069, nameZH = "黑椒侧腹肉",       nameEN = "Peppercorn Flank Steak",         cat = "food", statGroup = "food_agi_20",  noteZH = "+20敏捷食物", noteEN = "+20 Agility" },
     [250072] = { id = 250072, nameZH = "迅击肉排",         nameEN = "Swiftstrike Steak",              cat = "food", statGroup = "food_agi_20",  noteZH = "+20敏捷食物", noteEN = "+20 Agility" },
-    [13932]  = { id = 13932,  nameZH = "水煮阳鳞鲑鱼",     nameEN = "Poached Sunscale Salmon",        cat = "food", statGroup = "food_ap_40",   noteZH = "+40攻击强度", noteEN = "+40 Attack Power" },
-    [13934]  = { id = 13934,  nameZH = "大鱼片",           nameEN = "Mightfish Steak",                cat = "food", statGroup = "food_ap_40",   noteZH = "+40攻击强度", noteEN = "+40 Attack Power" },
+    [13932]  = { id = 13932,  nameZH = "水煮阳鳞鲑鱼",     nameEN = "Poached Sunscale Salmon",        cat = "food", noteZH = "中级攻强食物(Lv35)", noteEN = "Mid Attack Power (Lv35)" },
+    [13934]  = { id = 13934,  nameZH = "大鱼片",           nameEN = "Mightfish Steak",                cat = "food", statGroup = "food_ap_40",   noteZH = "+40攻击强度(Lv45)", noteEN = "+40 Attack Power (Lv45)" },
     [13928]  = { id = 13928,  nameZH = "烤鱿鱼",           nameEN = "Grilled Squid",                  cat = "food", statGroup = "food_crit_1",  noteZH = "+1%爆击", noteEN = "+1% Crit" },
     [13929]  = { id = 13929,  nameZH = "烟熏鲈鱼",         nameEN = "Hot Smoked Bass",                cat = "food", statGroup = "food_crit_1",  noteZH = "+1%爆击", noteEN = "+1% Crit" },
     [250066] = { id = 250066, nameZH = "翱翔的潘普洛纳",   nameEN = "Soaring Pamplona",               cat = "food", statGroup = "food_int_20",  noteZH = "+20智力食物", noteEN = "+20 Intellect" },
@@ -180,7 +183,6 @@ Consumables.AMMO_OPTIONS = {
 Consumables.MISSING_BUFF_ELIXIRS = {
     { key = "spirit",    itemID = 250338, labelZH = "缺精神 (先知药剂)", labelEN = "No Spirit (Sages)",   badgeZH = "缺精神补剂", badgeEN = "No Spirit", providerClass = "PRIEST" },
     { key = "intellect", itemID = 250337, labelZH = "缺智力 (夜枭药剂)", labelEN = "No Int (Owl)",        badgeZH = "缺智力补剂", badgeEN = "No Int",    providerClass = "MAGE" },
-    { key = "stamina",   itemID = 250329, labelZH = "缺耐力 (密集阵药剂)", labelEN = "No Stam (Phalanx)", badgeZH = "密集阵", badgeEN = "Phalanx", providerClass = "PRIEST" },
 }
 
 Consumables.CRIT_ELIXIR_OPTIONS = {
@@ -291,9 +293,7 @@ end
 
 function Consumables.SpecBenefitsFromMissingBuff(specKey, buffKey)
     if not buffKey then return false end
-    if buffKey == "stamina" then
-        return true
-    elseif buffKey == "spirit" then
+    if buffKey == "spirit" then
         return Consumables.IsHealerSpec(specKey) or (specKey ~= nil and CASTER_SPECS[specKey] == true)
     elseif buffKey == "intellect" then
         if not specKey then return true end
@@ -341,7 +341,6 @@ function Consumables.DetectGroupMissingBuffs()
         missing = {
             spirit = not hasPriest,
             intellect = not hasMage,
-            stamina = not hasPriest,
         },
     }
 end
@@ -438,11 +437,11 @@ end
 
 local STAT_GROUPS = {
     food_heal_44    = { labelZH = "+44治疗强度食物", labelEN = "+44 Healing Food",       items = { 249870 } },
-    food_sp_28      = { labelZH = "+28法术伤害食物", labelEN = "+28 Spell Damage Food",  items = { 13935, 13933, 13931 } },
+    food_sp_45      = { labelZH = "顶级法伤食物(Lv45)", labelEN = "Top Spell Power Food (Lv45)", items = { 13935, 13933 } },
     food_stam_20    = { labelZH = "+20耐力食物",     labelEN = "+20 Stamina Food",       items = { 250068, 250081 } },
     food_str_20     = { labelZH = "+20力量食物",     labelEN = "+20 Strength Food",      items = { 250070, 250071, 20452 } },
     food_agi_20     = { labelZH = "+20敏捷食物",     labelEN = "+20 Agility Food",       items = { 250069, 250072 } },
-    food_ap_40      = { labelZH = "+40攻击强度食物", labelEN = "+40 Attack Power Food",  items = { 13932, 13934 } },
+    food_ap_40      = { labelZH = "+40攻击强度食物(Lv45)", labelEN = "+40 AP Food (Lv45)", items = { 13934 } },
     food_crit_1     = { labelZH = "+1%爆击食物",     labelEN = "+1% Crit Food",          items = { 13928, 13929 } },
     food_int_20     = { labelZH = "+20智力食物",     labelEN = "+20 Intellect Food",     items = { 250066, 250067, 250075 } },
     elixir_ap_35    = { labelZH = "+35攻强药剂",     labelEN = "+35 AP Elixir",          items = { 246948, 12820 } },
@@ -465,6 +464,18 @@ function Consumables.GetEquivalentItems(itemID)
     return out
 end
 
+local function ResolveReqLevel(id)
+    local m = id and ITEMS[id]
+    local req = m and (tonumber(m.reqLevel) or 0) or 0
+    if req <= 0 and id and type(_G.GetItemInfo) == "function" then
+        local ok, _, _, _, _, minLevel = pcall(_G.GetItemInfo, id)
+        if ok and type(minLevel) == "number" and minLevel > 0 then
+            req = minLevel
+        end
+    end
+    return req
+end
+
 function Consumables.FindCheaperEquivalent(itemID, currentUnitPrice, getPriceFn)
     if not itemID or not currentUnitPrice or currentUnitPrice <= 0 or type(getPriceFn) ~= "function" then
         return nil
@@ -474,27 +485,33 @@ function Consumables.FindCheaperEquivalent(itemID, currentUnitPrice, getPriceFn)
     local grp = STAT_GROUPS[meta.statGroup]
     if not grp or type(grp.items) ~= "table" then return nil end
 
+    local metaReq = ResolveReqLevel(itemID)
     local bestAlt = nil
     for i = 1, #grp.items do
         local peerID = grp.items[i]
-        if peerID ~= itemID then
-            local p = getPriceFn(peerID)
-            if p and p.unitPrice and p.unitPrice > 0 then
-                local hasStock = (p.available == nil or p.available > 0)
-                if hasStock and p.unitPrice < currentUnitPrice then
-                    local savePerUnit = currentUnitPrice - p.unitPrice
-                    local savePct = math.floor((savePerUnit / currentUnitPrice) * 100 + 0.5)
-                    if savePerUnit >= 100 or savePct >= 5 then
-                        if not bestAlt or p.unitPrice < bestAlt.unitPrice then
-                            bestAlt = {
-                                itemID = peerID,
-                                name = Consumables.GetItemName(peerID),
-                                unitPrice = p.unitPrice,
-                                savePerUnit = savePerUnit,
-                                savePct = savePct,
-                                groupLabel = P(grp.labelZH, grp.labelEN),
-                                available = p.available,
-                            }
+        local peerMeta = ITEMS[peerID]
+        if peerID ~= itemID and not (peerMeta and peerMeta.unreleased) then
+            local peerReq = ResolveReqLevel(peerID)
+            -- Never downgrade to a lower required-level consumable
+            if not (metaReq > 0 and peerReq < metaReq) then
+                local p = getPriceFn(peerID)
+                if p and p.unitPrice and p.unitPrice > 0 then
+                    local hasStock = (p.available == nil or p.available > 0)
+                    if hasStock and p.unitPrice < currentUnitPrice then
+                        local savePerUnit = currentUnitPrice - p.unitPrice
+                        local savePct = math.floor((savePerUnit / currentUnitPrice) * 100 + 0.5)
+                        if savePerUnit >= 100 or savePct >= 5 then
+                            if not bestAlt or p.unitPrice < bestAlt.unitPrice then
+                                bestAlt = {
+                                    itemID = peerID,
+                                    name = Consumables.GetItemName(peerID),
+                                    unitPrice = p.unitPrice,
+                                    savePerUnit = savePerUnit,
+                                    savePct = savePct,
+                                    groupLabel = P(grp.labelZH, grp.labelEN),
+                                    available = p.available,
+                                }
+                            end
                         end
                     end
                 end

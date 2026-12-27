@@ -44,6 +44,9 @@ local GLOBAL_DEFAULTS = {
     },
     customTemplates = {},                 -- Array of user template tables
     manualSpecs = {},                     -- [normalizedName] = specKey (temporary overrides)
+    roster = {
+        sortIntraGroup = true,            -- 原生组内排位(1-5)
+    },
     ui = {
         windowW = 1080,
         windowH = 680,
@@ -143,6 +146,8 @@ local GLOBAL_DEFAULTS = {
         priceCache = {},
         priceHistory = {},
         customTemplates = {},
+        syncedSpecRev = 0,
+        syncedSpecBundle = nil,
         spikeThresholdPct = 30,
         highSpendGold = 200,
         includeBombs = true,
@@ -174,6 +179,8 @@ local CHAR_DEFAULTS = {
             items = {},      -- [itemID] = totalBankCount
             updatedAt = 0,   -- epoch timestamp of last bank snapshot
         },
+        specTemplates = {},
+        appliedSyncRev = 0,
     },
 }
 

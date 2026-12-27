@@ -186,8 +186,11 @@ function RosterUI:ApplyActiveTemplate()
     end
     local members = FRT.TalentScanner and FRT.TalentScanner:GetRaidMembers() or {}
     local assignments = Matcher.MatchTemplate(self.activeTpl, members)
-    local targetMap, movesNeeded = Matcher.BuildMovePlan(assignments, members)
-    local ok, msg = FRT.GroupSorter:Start(targetMap)
+    local targetMap, movesNeeded, lockedMap, desiredGroups = Matcher.BuildMovePlan(assignments, members)
+    local useNative = not (FRT.DB and FRT.DB.global and FRT.DB.global.roster and FRT.DB.global.roster.sortIntraGroup == false)
+    local ok, msg = FRT.GroupSorter:Start(targetMap, lockedMap, desiredGroups, {
+        sortIntraGroup = useNative,
+    })
     if not ok then
         Compat.Print("|cffff6666" .. tostring(msg) .. "|r")
     else
@@ -402,7 +405,7 @@ end
 -- Sub-tab 1: Current Roster & Auto Sort Workspace
 function RosterUI:BuildCurrentTab(parent)
     -- Top Toolbar Card
-    local toolbar = W.CreateCard(parent, nil, 72, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
+    local toolbar = W.CreateCard(parent, nil, 96, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
     toolbar:SetPoint("TOPLEFT", 0, 0)
     toolbar:SetPoint("TOPRIGHT", 0, 0)
 
@@ -590,9 +593,25 @@ function RosterUI:BuildCurrentTab(parent)
     end, FRT.L.ROSTER_BTN_ANNOUNCE)
     announceBtn:SetPoint("TOPRIGHT", -12, -40)
 
+    -- Third row: Native 1-5 intra-group ordering toggle
+    FRT.DB.global.roster = FRT.DB.global.roster or { sortIntraGroup = true }
+    local nativeSlotToggle = W.CreateToggle(toolbar, FRT.DB.global.roster.sortIntraGroup ~= false, function(v)
+        FRT.DB.global.roster.sortIntraGroup = v
+    end)
+    nativeSlotToggle:SetPoint("TOPLEFT", 12, -70)
+
+    local nativeSlotLbl = W.CreateLabel(toolbar, FRT.L.ROSTER_SORT_NATIVE_SLOT, 11, Theme.COLORS.TEXT_DIM)
+    nativeSlotLbl:SetPoint("LEFT", nativeSlotToggle, "RIGHT", 6, 0)
+
+    local nativeHint = W.CreateLabel(toolbar, P(
+        "通过三步借位直接排好暴雪原生 1-1 ~ 8-5 顺位（兼容原生/EUI/ElvUI/Cell）",
+        "Reorders real Blizzard 1-1~8-5 slots via 3-swap pivots (Blizzard/EUI/ElvUI/Cell)"
+    ), 10, Theme.COLORS.TEXT_MUTED, "RIGHT")
+    nativeHint:SetPoint("TOPRIGHT", -12, -73)
+
     -- Main Split: Left Group Grid Scroll + Right Pool/Buff Audit Panel
     local rightPanel = W.CreateCard(parent, 250, nil, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
-    rightPanel:SetPoint("TOPRIGHT", 0, -80)
+    rightPanel:SetPoint("TOPRIGHT", 0, -104)
     rightPanel:SetPoint("BOTTOMRIGHT", 0, 0)
     self.rightPanel = rightPanel
 
@@ -617,7 +636,7 @@ function RosterUI:BuildCurrentTab(parent)
     self.rightRows = {}
 
     local gridCard = W.CreateCard(parent, nil, nil, Theme.COLORS.BG_CARD, Theme.COLORS.BORDER)
-    gridCard:SetPoint("TOPLEFT", 0, -80)
+    gridCard:SetPoint("TOPLEFT", 0, -104)
     gridCard:SetPoint("BOTTOMRIGHT", rightPanel, "BOTTOMLEFT", -10, 0)
 
     local gScroll = W.CreateScrollFrame(gridCard)
