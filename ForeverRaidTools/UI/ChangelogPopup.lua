@@ -14,6 +14,23 @@ end
 
 local CHANGELOG_ENTRIES = {
     {
+        version = "0.4.1",
+        date = "2026-12-28",
+        sections = {
+            {
+                kind = "fixed",
+                titleZH = "问题修复",
+                titleEN = "Fixed",
+                itemsZH = {
+                    "修复战前 Buff 检查在队伍/当前副本内没有对应职业时仍提示缺失该职业 Buff 的问题：耐力/精神（牧师）、爪子（德鲁伊）、智力（法师）与圣骑士祝福均按当前检查范围内实际存在的职业自动生效，无对应职业时自动跳过不计入缺失与通报。",
+                },
+                itemsEN = {
+                    "Fixed Raid Check still flagging class buffs as missing when no provider class is present in the checked group/instance: Fortitude/Spirit (Priest), Mark of the Wild (Druid), Arcane Intellect (Mage), and Paladin blessings are now automatically skipped (N/A) when absent.",
+                },
+            },
+        },
+    },
+    {
         version = "0.4.0",
         date = "2026-12-27",
         sections = {
@@ -491,7 +508,7 @@ function ChangelogPopup:Build()
         return items
     end, function(val)
         self:RenderEntry(val)
-    end, "v" .. (FRT.version or "0.4.0"))
+    end, "v" .. (FRT.version or "0.4.1"))
     verDrop:SetPoint("RIGHT", closeBtn, "LEFT", -10, 0)
     self.verDrop = verDrop
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.1 (2026-12-28)
+
+### Fixed
+- **Skip Missing Provider-Class Buffs in Raid Check (`Modules/RaidCheck.lua`)**: Added `providerClass` metadata and live `classCounts` tallying across checked in-instance members so **Fortitude / Spirit** (Priest), **Mark of the Wild** (Druid), **Arcane Intellect** (Mage), and **Paladin blessings** are automatically skipped (`N/A`) and excluded from missing counts and chat announcements when no provider class is present.
+
 ## v0.4.0 (2026-12-27)
 
 ### Added

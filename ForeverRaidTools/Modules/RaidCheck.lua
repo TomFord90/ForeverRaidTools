@@ -34,24 +34,24 @@ for id in pairs(MIGHT_IDS) do MIGHT_WIS_UNION[id] = true end
 for id in pairs(WISDOM_IDS) do MIGHT_WIS_UNION[id] = true end
 
 local BUFF_FAMILIES = {
-    { key = "fort", nameZH = "耐力", nameEN = "Fort", labelZH = "真言术：韧", labelEN = "Power Word: Fortitude", ids = {
+    { key = "fort", providerClass = "PRIEST", nameZH = "耐力", nameEN = "Fort", labelZH = "真言术：韧", labelEN = "Power Word: Fortitude", ids = {
         [1243]=true,[1244]=true,[1245]=true,[2791]=true,[10937]=true,[10938]=true,
         [21562]=true,[21564]=true,[450086]=true,
     }},
-    { key = "mark", nameZH = "爪子", nameEN = "MotW", labelZH = "野性印记", labelEN = "Mark of the Wild", ids = {
+    { key = "mark", providerClass = "DRUID", nameZH = "爪子", nameEN = "MotW", labelZH = "野性印记", labelEN = "Mark of the Wild", ids = {
         [1126]=true,[5232]=true,[6756]=true,[5234]=true,[8907]=true,[9884]=true,[9885]=true,
         [21849]=true,[21850]=true,
     }},
-    { key = "ai", nameZH = "智力", nameEN = "Int", labelZH = "奥术智慧", labelEN = "Arcane Intellect", manaOnly = true, ids = {
+    { key = "ai", providerClass = "MAGE", nameZH = "智力", nameEN = "Int", labelZH = "奥术智慧", labelEN = "Arcane Intellect", manaOnly = true, ids = {
         [1459]=true,[1460]=true,[1461]=true,[10156]=true,[10157]=true,[23028]=true,
     }},
-    { key = "spirit", nameZH = "精神", nameEN = "Spirit", labelZH = "神圣之灵", labelEN = "Divine Spirit", manaOnly = true, ids = {
+    { key = "spirit", providerClass = "PRIEST", nameZH = "精神", nameEN = "Spirit", labelZH = "神圣之灵", labelEN = "Divine Spirit", manaOnly = true, ids = {
         [14752]=true,[14818]=true,[14819]=true,[27841]=true,[27681]=true,
     }},
-    { key = "kings", nameZH = "王者", nameEN = "Kings", labelZH = "王者祝福", labelEN = "Blessing of Kings", ids = {
+    { key = "kings", providerClass = "PALADIN", nameZH = "王者", nameEN = "Kings", labelZH = "王者祝福", labelEN = "Blessing of Kings", ids = {
         [20217]=true,[25898]=true,[1213408]=true,
     }},
-    { key = "might_wis", nameZH = "力量/回蓝", nameEN = "Might/Wis", labelZH = "力量/智慧祝福(回蓝)", labelEN = "Might / Wisdom", ids = MIGHT_WIS_UNION },
+    { key = "might_wis", providerClass = "PALADIN", nameZH = "力量/回蓝", nameEN = "Might/Wis", labelZH = "力量/智慧祝福(回蓝)", labelEN = "Might / Wisdom", ids = MIGHT_WIS_UNION },
 }
 
 local function GetExpectedPaladinBlessing(member, paladinCount)
@@ -78,8 +78,11 @@ local function GetExpectedPaladinBlessing(member, paladinCount)
     return "either"
 end
 
-local function EvaluateBuffFamily(fam, res, paladinCount)
-    local pCount = tonumber(paladinCount) or 0
+local function EvaluateBuffFamily(fam, res, classCounts)
+    local pCount = (type(classCounts) == "table") and (tonumber(classCounts.PALADIN) or 0) or (tonumber(classCounts) or 0)
+    if fam.providerClass and type(classCounts) == "table" and (tonumber(classCounts[fam.providerClass]) or 0) < 1 then
+        return "na"
+    end
     if fam.key == "kings" then
         if pCount < 1 then return "na" end
         return (res.buffs.kings and "ok" or "miss"), "王者", "Kings"
@@ -162,6 +165,7 @@ local function EnsureCfg()
 end
 
 RaidCheck.results = {}
+RaidCheck.classCounts = {}
 RaidCheck.rows = {}
 RaidCheck.rcState = {
     active = false,
@@ -409,7 +413,7 @@ function RaidCheck:FormatSelectedItems(itemsMap)
     return picked[1] .. ", " .. picked[2] .. " +" .. (#picked - 2)
 end
 
-local function ComputeRowHasMissing(res, itemsMap, paladinCount)
+local function ComputeRowHasMissing(res, itemsMap, classCounts)
     if type(itemsMap) ~= "table" then
         return (not res.flask) or (not res.elixir) or (not res.food)
     end
@@ -418,7 +422,7 @@ local function ComputeRowHasMissing(res, itemsMap, paladinCount)
     if itemsMap.food and not res.food then return true end
     for _, fam in ipairs(BUFF_FAMILIES) do
         if itemsMap[fam.key] then
-            local state = EvaluateBuffFamily(fam, res, paladinCount)
+            local state = EvaluateBuffFamily(fam, res, classCounts)
             if state == "miss" then
                 return true
             end
@@ -427,7 +431,7 @@ local function ComputeRowHasMissing(res, itemsMap, paladinCount)
     return false
 end
 
-local function CollectMissingLabels(res, itemsMap, paladinCount)
+local function CollectMissingLabels(res, itemsMap, classCounts)
     local miss = {}
     if type(itemsMap) ~= "table" then return miss end
     for i = 1, #CHECK_ITEMS do
@@ -441,7 +445,7 @@ local function CollectMissingLabels(res, itemsMap, paladinCount)
             elseif it.key == "food" then
                 if not res.food then miss[#miss + 1] = shortLbl end
             else
-                local state, missZH, missEN = EvaluateBuffFamily(it, res, paladinCount)
+                local state, missZH, missEN = EvaluateBuffFamily(it, res, classCounts)
                 if state == "miss" then
                     miss[#miss + 1] = P(missZH or shortLbl, missEN or shortLbl)
                 end
@@ -597,20 +601,22 @@ function RaidCheck:RunCheck(announce)
     local instCtx = GetCurrentInstanceContext()
     self.skippedOutsideCount = 0
     local inInstanceList = {}
-    local paladinCount = 0
+    local classCounts = {}
 
     for i = 1, #ordered do
         local o = ordered[i]
         local m = o.member
         if IsMemberInCurrentInstance(m, instCtx) then
             inInstanceList[#inInstanceList + 1] = o
-            if m.class == "PALADIN" then
-                paladinCount = paladinCount + 1
+            if m.class then
+                classCounts[m.class] = (classCounts[m.class] or 0) + 1
             end
         else
             self.skippedOutsideCount = self.skippedOutsideCount + 1
         end
     end
+    local paladinCount = classCounts.PALADIN or 0
+    self.classCounts = classCounts
     self.paladinCount = paladinCount
 
     for i = 1, #inInstanceList do
@@ -654,7 +660,7 @@ function RaidCheck:RunCheck(announce)
             buffs = status.buffs,
             hasMissing = false,
         }
-        row.hasMissing = ComputeRowHasMissing(row, cfg.announceItems, paladinCount)
+        row.hasMissing = ComputeRowHasMissing(row, cfg.announceItems, classCounts)
         self.results[#self.results + 1] = row
     end
 
@@ -700,7 +706,7 @@ function RaidCheck:AnnounceResults(silentOnEmpty)
     local entries = {}
     for i = 1, #self.results do
         local res = self.results[i]
-        local miss = CollectMissingLabels(res, itemsMap, self.paladinCount)
+        local miss = CollectMissingLabels(res, itemsMap, self.classCounts)
         if #miss > 0 then
             local m = res.member
             local nameStr = (m and (m.shortName or Compat.ShortName(m.name or ""))) or "?"
@@ -825,7 +831,7 @@ function RaidCheck:BuildUI(parent)
 
     local function RefreshMissingFlags()
         for i = 1, #self.results do
-            self.results[i].hasMissing = ComputeRowHasMissing(self.results[i], cfg.announceItems, self.paladinCount)
+            self.results[i].hasMissing = ComputeRowHasMissing(self.results[i], cfg.announceItems, self.classCounts)
         end
         if self.RenderRows then self:RenderRows() end
         if self.rcPopup and self.rcPopup:IsShown() and self.RefreshReadyCheckPopup then
@@ -983,7 +989,7 @@ function RaidCheck:BuildUI(parent)
                 r.elixirLbl:SetText(res.elixir and Compat.ICON_OK or Compat.ICON_MISS)
                 r.foodLbl:SetText(res.food and Compat.ICON_OK or Compat.ICON_MISS)
                 for bi, fam in ipairs(BUFF_FAMILIES) do
-                    local state, missZH, missEN = EvaluateBuffFamily(fam, res, self.paladinCount)
+                    local state, missZH, missEN = EvaluateBuffFamily(fam, res, self.classCounts)
                     if state == "na" then
                         r.buffLbls[bi]:SetText("|cff555555-|r")
                     elseif state == "ok" then
@@ -1250,7 +1256,7 @@ function RaidCheck:RefreshReadyCheckPopup()
         local missingNames = {}
         for _, fam in ipairs(BUFF_FAMILIES) do
             if itemsMap[fam.key] then
-                local state, missZH, missEN = EvaluateBuffFamily(fam, res, self.paladinCount)
+                local state, missZH, missEN = EvaluateBuffFamily(fam, res, self.classCounts)
                 if state == "miss" then
                     missingNames[#missingNames + 1] = P(missZH or fam.nameZH, missEN or fam.nameEN)
                 end
