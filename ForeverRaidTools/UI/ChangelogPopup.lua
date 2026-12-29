@@ -14,6 +14,51 @@ end
 
 local CHANGELOG_ENTRIES = {
     {
+        version = "0.5.0",
+        date = "2026-12-29",
+        sections = {
+            {
+                kind = "added",
+                titleZH = "新增功能",
+                titleEN = "Added",
+                itemsZH = {
+                    "新增「技能等级检查」模块（/frt skills）：覆盖全 9 职业 462 个技能、1482 个等级数据（WoW Forever 16001）。登录脱战自动弹出可拖动中心提醒横幅（含立即查看、知道了、预览），支持天赋/种族/阵营/被替代技能自动过滤、未学满与未学分类筛选、天赋系与搜索过滤，以及角色独立忽略列表。",
+                },
+                itemsEN = {
+                    "Added Spell Rank Check module (/frt skills): covers all 9 classes, 462 spells, and 1,482 ranks for WoW Forever (16001). Includes a combat-safe draggable center login alert banner (View Details, Dismiss, Preview), automatic talent/race/faction/superseded filtering, status/tree/search filters, and a per-character ignore list.",
+                },
+            },
+            {
+                kind = "improved",
+                titleZH = "功能优化",
+                titleEN = "Improved",
+                itemsZH = {
+                    "战斗分析器（/frt fight）全面升级为 MRT 风格：新增「总览」仪表盘（团灭 Boss 剩余血量百分比、可点击 KPI 卡片、死亡时间轴、一键通报摘要）、新增「吸收」与「治+吸（有效治疗）」页签、支持「按玩家 / 按技能」双向聚合查看、技能图标/鼠标提示/过量击杀/[可避免]/[致死]标签、死亡回放血量百分比条与死前承伤/受疗汇总、同步全部场次、总计视图、仅自动记录 Boss 开关、置顶/删除、职业筛选与搜索。",
+                    "消耗品采购新增同效库存合并扣减：补齐模式、一键补货队列、单行购买、清单导出与提示框会自动合并统计背包及银行中同效组（statGroup）其他可用物品的库存，库存列以青绿色 * 标记并在悬停提示中列出明细。",
+                },
+                itemsEN = {
+                    "Upgraded Fight Log Analyzer (/frt fight) to an MRT-style suite: added Overview dashboard (exact wipe Boss HP%, clickable KPI cards, deaths timeline, one-click summary report), Absorbs and Effective Healing (Heal+Absorb) tabs, By Player / By Spell reverse aggregation, spell icons/tooltips/overkill/[Avoidable]/[Deadly] tags, death recap HP% bars with pre-death damage vs healing summary, Sync All sessions, Overall view, Boss Only auto-capture toggle, Pin/Delete controls, class filter, and search.",
+                    "Added equivalent-stat stock deduplication in Consumables: fill mode, queue buying, single-row buy, export, and tooltips now count bag/bank stock of equivalent items in the same statGroup, marked with a teal * and breakdown tooltip.",
+                },
+            },
+            {
+                kind = "fixed",
+                titleZH = "问题修复",
+                titleEN = "Fixed",
+                itemsZH = {
+                    "修复战前检查中防骑的圣骑士祝福校验预期：2 圣骑时期待力量祝福，3 及以上圣骑时期待力量+智慧双祝福（此前误归类为智慧）。",
+                    "补齐 Core/DB.lua 中缺失的角色专精消耗品模板读写与跨角色同步方法，修复保存专精模板及「同步到所有角色」调用报错。",
+                    "小地图右键菜单补充消耗品采购、技能等级检查、战斗分析与更新日志快捷入口。",
+                },
+                itemsEN = {
+                    "Fixed Prot Paladin blessing check expectation in Raid Check: expects Might with 2 Paladins and Both (Might + Wisdom) with 3+ Paladins (previously grouped under Wisdom).",
+                    "Restored missing per-character spec template and cross-character sync methods in Core/DB.lua used by Consumables Save and Sync All Chars.",
+                    "Added Consumables, Skill Ranks, Fight Log, and Changelog shortcuts to the minimap right-click menu.",
+                },
+            },
+        },
+    },
+    {
         version = "0.4.1",
         date = "2026-12-28",
         sections = {

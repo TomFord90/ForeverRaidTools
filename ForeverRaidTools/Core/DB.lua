@@ -138,9 +138,15 @@ local GLOBAL_DEFAULTS = {
     },
     fightLog = {
         autoCapture = true,
-        maxFights = 25,
+        bossOnlyAuto = true,
+        maxFights = 30,
         announceChannel = "AUTO",
         fights = {},
+    },
+    skillCheck = {
+        loginAlert = true,
+        alertIncludeUnlearned = false,
+        onlyShowIssues = true,
     },
     prep = {
         priceCache = {},
@@ -182,6 +188,9 @@ local CHAR_DEFAULTS = {
         specTemplates = {},
         appliedSyncRev = 0,
     },
+    skillCheck = {
+        ignored = {},
+    },
 }
 
 function DB:Init()
@@ -199,6 +208,7 @@ function DB:Init()
     if isFresh and FRT.Locale and not FRT.Locale:IsChinese() then
         self.global.note.mainText = "{skull} Focus target | {time:00:30} Tank swap\n{star} Left side  {diamond} Right side"
     end
+    self:ApplyPendingSpecTemplateSync()
 end
 
 function DB:ResetThemeAndPositions()
@@ -374,4 +384,89 @@ function DB:DeletePrepTemplate(id)
     if not idx then return false end
     table.remove(self:GetPrepTemplates(), idx)
     return true
+end
+
+-- Per-character saved spec templates & explicit account-wide sync snapshot
+function DB:GetAllCharSpecTemplates()
+    if type(self.char.prep) ~= "table" then self.char.prep = {} end
+    if type(self.char.prep.specTemplates) ~= "table" then self.char.prep.specTemplates = {} end
+    return self.char.prep.specTemplates
+end
+
+function DB:GetCharSpecTemplate(specKey)
+    if not specKey or specKey == "" then return nil end
+    local map = self:GetAllCharSpecTemplates()
+    local tpl = map[specKey]
+    if type(tpl) == "table" and type(tpl.items) == "table" then
+        return tpl
+    end
+    return nil
+end
+
+function DB:SaveCharSpecTemplate(specKey, data)
+    if not specKey or specKey == "" or type(data) ~= "table" then return nil end
+    local copy = Compat.DeepCopy(data)
+    copy.updatedAt = Compat.EpochNow()
+    self:GetAllCharSpecTemplates()[specKey] = copy
+    return copy
+end
+
+function DB:DeleteCharSpecTemplate(specKey)
+    if not specKey or specKey == "" then return false end
+    local map = self:GetAllCharSpecTemplates()
+    if map[specKey] == nil then return false end
+    map[specKey] = nil
+    return true
+end
+
+function DB:SyncAllCharSpecTemplatesToAccount()
+    if type(self.global.prep) ~= "table" then self.global.prep = {} end
+    if type(self.char.prep) ~= "table" then self.char.prep = {} end
+    local src = self:GetAllCharSpecTemplates()
+    local count = 0
+    for _, v in pairs(src) do
+        if type(v) == "table" and type(v.items) == "table" then
+            count = count + 1
+        end
+    end
+    local rev = (tonumber(self.global.prep.syncedSpecRev) or 0) + 1
+    local fromChar = Compat.NormalizeName(Compat.SafeValue(_G.UnitName("player"))) or "Unknown"
+    self.global.prep.syncedSpecRev = rev
+    self.global.prep.syncedSpecBundle = {
+        rev = rev,
+        fromChar = fromChar,
+        syncedAt = Compat.EpochNow(),
+        specTemplates = Compat.DeepCopy(src),
+    }
+    self.char.prep.appliedSyncRev = rev
+    return count, rev
+end
+
+function DB:ApplyPendingSpecTemplateSync()
+    local g = self.global and self.global.prep
+    local c = self.char and self.char.prep
+    if not g or not c then return false, 0 end
+    local bundle = g.syncedSpecBundle
+    if type(bundle) ~= "table" or type(bundle.specTemplates) ~= "table" then
+        return false, 0
+    end
+    local rev = tonumber(bundle.rev) or 0
+    local applied = tonumber(c.appliedSyncRev) or 0
+    if rev <= applied then
+        return false, 0
+    end
+    c.specTemplates = Compat.DeepCopy(bundle.specTemplates)
+    c.appliedSyncRev = rev
+    local count = 0
+    for _, v in pairs(c.specTemplates) do
+        if type(v) == "table" and type(v.items) == "table" then
+            count = count + 1
+        end
+    end
+    self._appliedSpecSyncNotice = {
+        fromChar = bundle.fromChar or "?",
+        count = count,
+        rev = rev,
+    }
+    return true, count
 end

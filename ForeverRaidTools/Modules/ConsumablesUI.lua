@@ -989,14 +989,14 @@ function UI:GetNextMissingEntry()
         if e.enabled ~= false and e.itemID and (e.qty or 0) > 0 and not self.queueSkippedSet[e.itemID] then
             if buyMode == "direct" then
                 if not self.directBoughtSet[e.itemID] then
-                    local owned = Consumables.GetOwnedCount(e.itemID)
+                    local owned = Consumables.GetEffectiveOwnedCount(e.itemID)
                     local rem = math.max(0, math.floor(e.qty) - self:GetSessionBought(e.itemID))
                     if rem > 0 then
                         return e, owned, rem
                     end
                 end
             else
-                local owned = Consumables.GetOwnedCount(e.itemID)
+                local owned = Consumables.GetEffectiveOwnedCount(e.itemID)
                 local need = GetEffectiveBuyQty(e.qty, owned, "fill", self:GetSessionBought(e.itemID))
                 if need > 0 then
                     return e, owned, need
@@ -1096,7 +1096,7 @@ function UI:TriggerPurchaseFlow(itemID, buyQty, targetQty, isFromQueue, isAutoAd
         buyQty = math.max(1, math.floor(tonumber(targetQty) or 1))
     end
 
-    local ownedQty = Consumables.GetOwnedCount(itemID)
+    local ownedQty = Consumables.GetEffectiveOwnedCount(itemID)
     local priceInfo = AH:GetPriceInfo(itemID, buyQty)
     local preCtx = self:BuildRestrictionContext(itemID, targetQty, ownedQty, priceInfo, nil, nil)
 
@@ -1300,7 +1300,7 @@ function UI:RefreshAll()
     for i = 1, #self.workingList do
         local e = self.workingList[i]
         local meta = Consumables.GetItemMeta(e.itemID)
-        local stock = Consumables.GetStockInfo(e.itemID)
+        local stock = Consumables.GetEffectiveStockInfo(e.itemID)
         local owned = stock.total
         local target = math.max(0, math.floor(tonumber(e.qty) or 0))
         local bought = self:GetSessionBought(e.itemID)
@@ -1411,10 +1411,11 @@ function UI:RefreshAll()
             r.qtyBox:SetText(tostring(target))
         end
 
+        local equivMark = ((stock.equivTotal or 0) > 0) and "|cff0cd29f*|r" or ""
         if stock.bank > 0 then
-            r.ownedLbl:SetText(tostring(stock.bag) .. "|cff66c2ff+" .. tostring(stock.bank) .. "|r")
+            r.ownedLbl:SetText(tostring(stock.bag) .. "|cff66c2ff+" .. tostring(stock.bank) .. "|r" .. equivMark)
         else
-            r.ownedLbl:SetText(tostring(stock.bag))
+            r.ownedLbl:SetText(tostring(stock.bag) .. equivMark)
         end
         if need == 0 then
             if bought > 0 then
@@ -1541,17 +1542,28 @@ function UI:CreateTableRow(parent)
         if r.switchKind then
             _G.GameTooltip:AddLine(P("点击下拉切换同类物品（仅修改本行）", "Click to switch item (this row only)"), 0.25, 0.88, 0.72, true)
         end
-        local stock = Consumables.GetStockInfo(r.entry.itemID)
+        local stock = Consumables.GetEffectiveStockInfo(r.entry.itemID)
         if stock.hasBankCache then
             _G.GameTooltip:AddLine(P(
-                "库存: 背包 " .. stock.bag .. " + 银行 " .. stock.bank .. " = 共 " .. stock.total,
-                "Stock: Bag " .. stock.bag .. " + Bank " .. stock.bank .. " = " .. stock.total
+                "本品库存: 背包 " .. stock.selfBag .. " + 银行 " .. stock.selfBank .. " = 共 " .. stock.selfTotal,
+                "Item Stock: Bag " .. stock.selfBag .. " + Bank " .. stock.selfBank .. " = " .. stock.selfTotal
             ), 0.45, 0.78, 1.0, true)
         else
             _G.GameTooltip:AddLine(P(
-                "库存: 背包 " .. stock.bag .. " (打开银行后自动记录银行库存)",
-                "Stock: Bag " .. stock.bag .. " (open bank to cache bank stock)"
+                "本品库存: 背包 " .. stock.selfBag .. " (打开银行后自动记录银行库存)",
+                "Item Stock: Bag " .. stock.selfBag .. " (open bank to cache bank stock)"
             ), 0.7, 0.7, 0.7, true)
+        end
+        if (stock.equivTotal or 0) > 0 and stock.equivDetails then
+            local eqParts = {}
+            for ei = 1, #stock.equivDetails do
+                local d = stock.equivDetails[ei]
+                eqParts[#eqParts + 1] = d.name .. "x" .. tostring(d.total)
+            end
+            _G.GameTooltip:AddLine(P(
+                "含同效库存: " .. table.concat(eqParts, ", ") .. " (合计 " .. stock.total .. "，补货自动计入)",
+                "Equiv Stock: " .. table.concat(eqParts, ", ") .. " (total " .. stock.total .. ", counted)"
+            ), 0.05, 0.82, 0.62, true)
         end
         local bought = self:GetSessionBought(r.entry.itemID)
         if bought > 0 then
@@ -1701,7 +1713,7 @@ function UI:CreateTableRow(parent)
     local buyBtn = W.CreateButton(r, P("购买", "Buy"), 48, 20, function()
         if not r.entry then return end
         local buyMode = GetCharCfg().buyMode or "fill"
-        local owned = Consumables.GetOwnedCount(r.entry.itemID)
+        local owned = Consumables.GetEffectiveOwnedCount(r.entry.itemID)
         local target = math.max(1, math.floor(tonumber(r.entry.qty) or 1))
         local buyQty = GetEffectiveBuyQty(target, owned, buyMode, self:GetSessionBought(r.entry.itemID))
         self:TriggerPurchaseFlow(r.entry.itemID, (buyQty > 0) and buyQty or target, target, false, false)
@@ -1729,7 +1741,7 @@ function UI:ExportMissingToAuctionator()
     for i = 1, #self.workingList do
         local e = self.workingList[i]
         if e.enabled ~= false and e.itemID and (e.qty or 0) > 0 then
-            local owned = Consumables.GetOwnedCount(e.itemID)
+            local owned = Consumables.GetEffectiveOwnedCount(e.itemID)
             local need = GetEffectiveBuyQty(e.qty, owned, buyMode, self:GetSessionBought(e.itemID))
             if need > 0 then
                 entries[#entries + 1] = {
@@ -1751,7 +1763,7 @@ function UI:AnnounceSummary()
     for i = 1, #self.workingList do
         local e = self.workingList[i]
         if e.enabled ~= false and e.itemID and (e.qty or 0) > 0 then
-            local owned = Consumables.GetOwnedCount(e.itemID)
+            local owned = Consumables.GetEffectiveOwnedCount(e.itemID)
             local need = GetEffectiveBuyQty(e.qty, owned, "fill", self:GetSessionBought(e.itemID))
             local p = AH:GetPriceInfo(e.itemID, (need > 0) and need or e.qty)
             if p and p.unitPrice then
@@ -1878,7 +1890,7 @@ function UI:ShowRestrictionModal(itemID, qty, unitPrice, totalPrice, blocks, war
         m.skipBtn:SetShown(isFromQueue == true)
     end
     local nm = Consumables.GetItemName(itemID)
-    local stock = Consumables.GetStockInfo(itemID)
+    local stock = Consumables.GetEffectiveStockInfo(itemID)
     local buyMode = GetCharCfg().buyMode or "fill"
     local modeTxt = (buyMode == "direct") and P("直接买", "Direct") or P("补齐", "Fill")
     local targetQty = 0

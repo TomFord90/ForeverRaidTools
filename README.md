@@ -6,13 +6,13 @@
 
 面向 **《魔兽世界：无限》(WoW Forever / Camelot `16001`)** 的团本阵容模板、天赋专精自动分队与团本实用工具套件。
 
-[![Version](https://img.shields.io/badge/version-0.4.1-0CD29F?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-0CD29F?style=for-the-badge)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-3DA639?style=for-the-badge)](LICENSE)
 [![Lua](https://img.shields.io/badge/Lua-5.1-2C2D72?style=for-the-badge)](https://www.lua.org/)
 [![Client](https://img.shields.io/badge/WoW-Forever%2016001-DCA77F?style=for-the-badge)](#-安装方式)
-[![Checks](https://img.shields.io/badge/offline%20checks-33%2F33%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
+[![Checks](https://img.shields.io/badge/offline%20checks-35%2F35%20passing-3DA639?style=for-the-badge)](CHANGELOG.md)
 
-**v0.4.1** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
+**v0.5.0** | MIT | Lua 5.1 | 简中 / English 自动切换 | 定制图标 · 小地图按钮 · 原生插件设置页
 
 ---
 
@@ -36,7 +36,9 @@
    - 检查**合剂**、**药剂**（独立拆分检测与勾选）、食物及全团增益，列名使用完整清晰中文：**`合剂 / 药剂 / 食物 / 耐力 / 爪子 / 智力 / 精神 / 王者 / 力量/回蓝`**，支持勾选通报内容与 8 频道选择。
    - **就位确认团长/A 弹窗与自动通报**：发起就位确认时自动为团长与助理弹出缺项确认框体；支持开启「就位时自动通报缺项」（默认关闭），按团队小队顺位（如 `1-1` / `2-2`）逐人列出缺项并自动分条发送；副本内自动过滤副本外与离线成员并保留真实顺位编号；支持 Buff 变动、进出副本、人员进出与脱战自动防抖实时刷新。
    - **Buff / 图腾职责分配**：覆盖 7 大职业 23 个槽位（圣骑士祝福与光环、萨满图腾、牧/德/法/术/战/贼职责），支持按专精自动分配（严格遵循萨满同系图腾互斥规则，法力之泉优先法系/治疗队；圣骑士按 1/2/3+ 人数动态分配与精确校验王者/力量/回蓝），多频道通报及一键写入战术笔记。
-   - **消耗品采购与拍卖行补货（`/frt prep`）**：覆盖 9 职业 29 专精、352 项 12 类纯消耗品目录（支持分类/等级/标签/可交易筛选与分页）、顶栏直接保存与「同步到所有角色」、防跨等级降档的同效比价、历史参考价防坑提醒、非堆叠武器油一口价购买与悬停滚轮连买队列。
+   - **消耗品采购与拍卖行补货（`/frt prep`）**：覆盖 9 职业 29 专精、352 项 12 类纯消耗品目录（支持分类/等级/标签/可交易筛选与分页）、顶栏直接保存与「同步到所有角色」、同效库存合并扣减（青绿色 `*` 标记与明细提示）、防跨等级降档的同效比价、历史参考价防坑提醒、非堆叠武器油一口价购买与悬停滚轮连买队列。
+   - **技能等级检查（`/frt skills`）**：覆盖 9 职业 462 个技能、1482 个等级数据；登录脱战自动弹出可拖动提醒横幅，支持天赋/种族/阵营/被替代技能过滤与角色独立忽略列表。
+   - **MRT 风格战斗分析器（`/frt fight`）**：提供总览仪表盘（团灭 Boss 剩余血量%、可点击 KPI 卡片、死亡时间轴、一键摘要通报）、吸收与治+吸（有效治疗）页签、按玩家/按技能双向聚合、死亡回放血量百分比条、总计视图、仅自动记录 Boss、置顶/删除与职业搜索筛选。
    - **更新日志弹窗（`/frt changelog`）**：插件升级后登录脱战自动弹出一次更新说明，支持查看历史版本。
 4. **战术笔记浮窗**
    - 主笔记同步全团 + 个人备忘，支持 `{skull}` 等标记图标、`{spell:ID}`、`{time:00:30}` 开战时间轴高亮与模拟计时。
@@ -69,6 +71,10 @@
 | `/frt pull [秒]` | 发起开怪倒计时 |
 | `/frt invite` | 打开邀请与组队 |
 | `/frt logs` | 打开考勤与日志 |
+| `/frt fight` | 打开 MRT 风格战斗分析器 |
+| `/frt prep` | 打开消耗品采购与拍卖行补货 |
+| `/frt skills` | 打开技能等级检查 |
+| `/frt changelog` | 查看插件更新日志 |
 | `/frt unlock` | 进入 / 退出浮窗拖拽解锁模式 |
 | `/frt scan` | 强制重新扫描全团天赋专精 |
 | `/frt mock [10\|20\|40\|shuffle\|off]` | 开启 / 打乱 / 退出离线模拟团队 |

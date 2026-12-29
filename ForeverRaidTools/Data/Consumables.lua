@@ -704,6 +704,50 @@ function Consumables.GetOwnedCount(itemID)
     return Consumables.GetStockInfo(itemID).total
 end
 
+function Consumables.GetEffectiveStockInfo(itemID)
+    local base = Consumables.GetStockInfo(itemID)
+    local equivBag, equivBank, equivTotal = 0, 0, 0
+    local equivDetails = {}
+    local peers = Consumables.GetEquivalentItems(itemID)
+    for i = 1, #peers do
+        local peerID = peers[i]
+        local peerMeta = ITEMS[peerID]
+        if not (peerMeta and peerMeta.unreleased) then
+            local ps = Consumables.GetStockInfo(peerID)
+            if ps.total > 0 then
+                equivBag = equivBag + ps.bag
+                equivBank = equivBank + ps.bank
+                equivTotal = equivTotal + ps.total
+                equivDetails[#equivDetails + 1] = {
+                    itemID = peerID,
+                    name = Consumables.GetItemName(peerID),
+                    bag = ps.bag,
+                    bank = ps.bank,
+                    total = ps.total,
+                }
+            end
+        end
+    end
+    return {
+        bag = base.bag + equivBag,
+        bank = base.bank + equivBank,
+        total = base.total + equivTotal,
+        selfBag = base.bag,
+        selfBank = base.bank,
+        selfTotal = base.total,
+        equivBag = equivBag,
+        equivBank = equivBank,
+        equivTotal = equivTotal,
+        equivDetails = equivDetails,
+        hasBankCache = base.hasBankCache,
+        bankUpdatedAt = base.bankUpdatedAt,
+    }
+end
+
+function Consumables.GetEffectiveOwnedCount(itemID)
+    return Consumables.GetEffectiveStockInfo(itemID).total
+end
+
 function Consumables.GetCatalogList(filterCat, searchText)
     local out = {}
     local q = (searchText or ""):lower()

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.0 (2026-12-29)
+
+### Added
+- **Spell Rank Check (`Data/SpellRanks.lua`, `Modules/SkillCheck.lua`, `/frt skills`)**: Added a learned max-rank spell checker covering all 9 classes, 462 spells, and 1,482 ranks for WoW Forever (`16001`). Features a combat-safe draggable center-screen login alert banner (with View Details, Dismiss, and Preview), talent/race/faction/superseded filtering, status/tree/search filters, and a per-character ignore list.
+
+### Improved
+- **MRT-Style Fight Log Analyzer Upgrade (`Modules/FightLog.lua`, `Core/DB.lua`, `/frt fight`)**: Major upgrade adding an **Overview** dashboard (exact wipe Boss HP%, clickable KPI cards, deaths timeline, one-click summary report), **Absorbs** and **Effective Healing** (Heal+Absorb) tabs, **By Player / By Spell** reverse aggregation, spell icons/tooltips/overkill/`[Avoidable]`/`[Deadly]` badges, death recap HP% bars with pre-death damage vs healing summary, **Sync All** sessions, **Overall** view, **Boss Only** auto-capture toggle (`bossOnlyAuto = true`, `maxFights = 30`), Pin/Delete controls, class filter, and search.
+- **Equivalent-Stat Stock Deduplication (`Data/Consumables.lua`, `Modules/ConsumablesUI.lua`)**: Fill mode, queue buying, single-row buy, export, and hover tooltips now count bag and bank inventory of equivalent items in the same `statGroup` via `GetEffectiveStockInfo` / `GetEffectiveOwnedCount`, displaying a teal `*` indicator and breakdown tooltip.
+- **Minimap Quick Menu & Safe Event Registration (`UI/MinimapButton.lua`, `Core/Init.lua`)**: Added Consumables, Skill Ranks, Fight Log, and Changelog shortcuts to the minimap right-click menu and wrapped `eventFrame:RegisterEvent` in `pcall` for client-safe optional event handling.
+
+### Fixed
+- **Prot Paladin Blessing Check (`Modules/RaidCheck.lua`)**: Moved `PALADIN_PROT` into the hybrid physical+mana expectation branch so Raid Check expects **Might** with 2 Paladins and **Both (Might + Wisdom)** with 3+ Paladins (previously grouped under Wisdom).
+- **Per-Character Spec Template Persistence (`Core/DB.lua`)**: Restored missing `GetAllCharSpecTemplates`, `GetCharSpecTemplate`, `SaveCharSpecTemplate`, `DeleteCharSpecTemplate`, `SyncAllCharSpecTemplatesToAccount`, and `ApplyPendingSpecTemplateSync` methods called by Consumables template saving and cross-character sync.
+
 ## v0.4.1 (2026-12-28)
 
 ### Fixed

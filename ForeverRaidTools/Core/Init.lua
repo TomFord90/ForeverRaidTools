@@ -2,7 +2,7 @@ local addonName, FRT = ...
 
 _G.ForeverRaidTools = FRT
 FRT.name = addonName or "ForeverRaidTools"
-FRT.version = "0.4.1"
+FRT.version = "0.5.0"
 FRT.modules = FRT.modules or {}
 
 local Compat = FRT.Compat
@@ -24,17 +24,21 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 end)
 
 function FRT:RegisterEvent(event, handler)
-    if type(handler) ~= "function" then return end
+    if type(handler) ~= "function" then return false end
     local list = eventHandlers[event]
     if not list then
+        local ok = pcall(eventFrame.RegisterEvent, eventFrame, event)
+        if not ok then
+            return false
+        end
         list = {}
         eventHandlers[event] = list
-        eventFrame:RegisterEvent(event)
     end
     for i = 1, #list do
-        if list[i] == handler then return end
+        if list[i] == handler then return true end
     end
     list[#list + 1] = handler
+    return true
 end
 
 function FRT:UnregisterEvent(event, handler)
@@ -137,6 +141,8 @@ local function HandleSlash(msg)
         if FRT.MainFrame then FRT.MainFrame:ShowPage("fightlog") end
     elseif cmd == "prep" or cmd == "consumables" or cmd == "ah" or cmd == "buy" then
         if FRT.MainFrame then FRT.MainFrame:ShowPage("prep") end
+    elseif cmd == "skills" or cmd == "skill" or cmd == "rank" then
+        if FRT.MainFrame then FRT.MainFrame:ShowPage("skills") end
     elseif cmd == "ahdiag" then
         if FRT.ConsumablesAH and FRT.ConsumablesAH.RunDiagnostic then
             FRT.ConsumablesAH:RunDiagnostic(tonumber(rest))
@@ -165,6 +171,7 @@ local function HandleSlash(msg)
         Compat.Print(L.HELP_LOGS)
         if L.HELP_FIGHTLOG then Compat.Print(L.HELP_FIGHTLOG) end
         if L.HELP_PREP then Compat.Print(L.HELP_PREP) end
+        if L.HELP_SKILLS then Compat.Print(L.HELP_SKILLS) end
         Compat.Print(L.HELP_UNLOCK)
         Compat.Print(L.HELP_SCAN)
         Compat.Print(L.HELP_MOCK)
@@ -207,6 +214,7 @@ FRT:RegisterEvent("ADDON_LOADED", function(_, loadedName)
     if FRT.Consumables and FRT.Consumables.Init then FRT.Consumables:Init() end
     if FRT.ConsumablesAH and FRT.ConsumablesAH.Init then FRT.ConsumablesAH:Init() end
     if FRT.ConsumablesUI and FRT.ConsumablesUI.Init then FRT.ConsumablesUI:Init() end
+    if FRT.SkillCheck and FRT.SkillCheck.Init then FRT.SkillCheck:Init() end
     if FRT.MarksBar and FRT.MarksBar.Init then FRT.MarksBar:Init() end
     if FRT.InviteTool and FRT.InviteTool.Init then FRT.InviteTool:Init() end
     if FRT.FightLog and FRT.FightLog.Init then FRT.FightLog:Init() end
@@ -237,5 +245,8 @@ FRT:RegisterEvent("PLAYER_LOGIN", function()
         end)
     elseif FRT.ChangelogPopup and FRT.ChangelogPopup.ScheduleAutoShow then
         FRT.ChangelogPopup:ScheduleAutoShow()
+    end
+    if FRT.SkillCheck and FRT.SkillCheck.ScheduleLoginCheck then
+        FRT.SkillCheck:ScheduleLoginCheck()
     end
 end)

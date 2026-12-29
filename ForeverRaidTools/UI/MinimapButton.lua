@@ -162,6 +162,15 @@ function MinimapButton:ShowMenu(anchor)
         { text = FRT.L.PAGE_NOTE, onClick = function()
             if FRT.MainFrame then FRT.MainFrame:ShowPage("note") end
         end },
+        { text = FRT.L.PAGE_PREP, onClick = function()
+            if FRT.MainFrame then FRT.MainFrame:ShowPage("prep") end
+        end },
+        { text = FRT.L.PAGE_SKILLS, onClick = function()
+            if FRT.MainFrame then FRT.MainFrame:ShowPage("skills") end
+        end },
+        { text = FRT.L.PAGE_FIGHTLOG, onClick = function()
+            if FRT.MainFrame then FRT.MainFrame:ShowPage("fightlog") end
+        end },
         { text = FRT.L.SCAN_SPEC, onClick = function()
             if FRT.TalentScanner then
                 local n = FRT.TalentScanner:ScanRaid(true)
@@ -170,6 +179,9 @@ function MinimapButton:ShowMenu(anchor)
         end },
         { text = FRT.L.UNLOCK_FLOAT, onClick = function()
             if FRT.UnlockMode then FRT.UnlockMode:Toggle() end
+        end },
+        { text = FRT.L.SET_CL_VIEW, onClick = function()
+            if FRT.ChangelogPopup then FRT.ChangelogPopup:Show() end
         end },
         { text = FRT.L.SET_WIZARD_BTN, onClick = function()
             if FRT.SetupWizard then FRT.SetupWizard:Show(true) end

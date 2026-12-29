@@ -81,6 +81,7 @@ local STRINGS = {
         PAGE_LOGS = "考勤与日志",
         PAGE_FIGHTLOG = "战斗分析",
         PAGE_PREP = "消耗品采购",
+        PAGE_SKILLS = "技能等级检查",
         PAGE_SETTINGS = "外观与配置",
 
         -- MainFrame
@@ -106,6 +107,7 @@ local STRINGS = {
         HELP_LOGS = "  /frt logs - 考勤与日志",
         HELP_FIGHTLOG = "  /frt fight - 打开游戏内战斗分析器",
         HELP_PREP = "  /frt prep - 打开消耗品采购与拍卖行成本页",
+        HELP_SKILLS = "  /frt skills - 技能等级检查（排查未学满/未学技能与登录提醒）",
         HELP_UNLOCK = "  /frt unlock - 进入/退出浮窗解锁模式",
         HELP_SCAN = "  /frt scan - 强制重新扫描全团天赋专精",
         HELP_MOCK = "  /frt mock [10|20|40|shuffle|off] - 开启/打乱/退出模拟团队测试",
@@ -312,6 +314,7 @@ local STRINGS = {
         PAGE_LOGS = "Logs & Roster",
         PAGE_FIGHTLOG = "Fight Log",
         PAGE_PREP = "Consumables",
+        PAGE_SKILLS = "Skill Ranks",
         PAGE_SETTINGS = "Appearance",
 
         -- MainFrame
@@ -337,6 +340,7 @@ local STRINGS = {
         HELP_LOGS = "  /frt logs - Attendance & combat logs",
         HELP_FIGHTLOG = "  /frt fight - Open in-game fight analyzer",
         HELP_PREP = "  /frt prep - Open Consumables & AH Planner",
+        HELP_SKILLS = "  /frt skills - Check unlearned max-rank spells & login alert",
         HELP_UNLOCK = "  /frt unlock - Toggle HUD unlock mode",
         HELP_SCAN = "  /frt scan - Force rescan raid talent specs",
         HELP_MOCK = "  /frt mock [10|20|40|shuffle|off] - Offline mock raid test",

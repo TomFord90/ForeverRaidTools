@@ -60,16 +60,16 @@ local function GetExpectedPaladinBlessing(member, paladinCount)
     local spec = member.specKey
 
     -- Hybrid physical + mana specs: Might at 2 Paladins, Both (Might + Wisdom) at 3+ Paladins
-    if cls == "HUNTER" or spec == "PALADIN_RET" or spec == "SHAMAN_ENH" or spec == "SHAMAN_TANK" or spec == "DRUID_CAT" then
+    if cls == "HUNTER" or spec == "PALADIN_RET" or spec == "PALADIN_PROT" or spec == "SHAMAN_ENH" or spec == "SHAMAN_TANK" or spec == "DRUID_CAT" then
         return (paladinCount >= 3) and "both" or "might"
     end
     -- Pure physical specs: Might
     if cls == "WARRIOR" or cls == "ROGUE" or spec == "DRUID_BEAR" then
         return "might"
     end
-    -- Pure casters / healers / Prot Paladin: Wisdom
+    -- Pure casters / healers: Wisdom
     if cls == "MAGE" or cls == "WARLOCK" or cls == "PRIEST"
-        or spec == "PALADIN_HOLY" or spec == "PALADIN_PROT"
+        or spec == "PALADIN_HOLY"
         or spec == "SHAMAN_ELE" or spec == "SHAMAN_REST"
         or spec == "DRUID_BALANCE" or spec == "DRUID_REST" then
         return "wisdom"
